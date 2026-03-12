@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using Serilog;
+using Serilog.Sinks.MSSqlServer;
 using System.Text;
 
 namespace astratech_apps_backend
@@ -35,6 +37,17 @@ namespace astratech_apps_backend
             if (string.IsNullOrEmpty(audience))
                 throw new InvalidOperationException("Konfigurasi JWT 'Key:jwtAudience' tidak ditemukan atau kosong.");
 
+            var encryptedConnSSO = configuration.GetConnectionString("DefaultConnectionSSO");
+            var encryptedConnSIA = configuration.GetConnectionString("DefaultConnectionSIA");
+            var decryptKeyConn = Environment.GetEnvironmentVariable("DECRYPT_KEY_CONNECTION_STRING");
+
+            if (string.IsNullOrEmpty(encryptedConnSSO) || string.IsNullOrEmpty(encryptedConnSIA) || string.IsNullOrEmpty(decryptKeyConn))
+                throw new InvalidOperationException("Environment variable 'DECRYPT_KEY_CONNECTION_STRING' atau konfigurasi ConnectionString tidak ditemukan atau kosong.");
+
+            var decryptedConnSSO = PolmanAstraLibrary.PolmanAstraLibrary.Decrypt(encryptedConnSSO, decryptKeyConn);
+            var decryptedConnSIA = PolmanAstraLibrary.PolmanAstraLibrary.Decrypt(encryptedConnSIA, decryptKeyConn);
+
+            builder.Services.AddSingleton(new DatabaseConfig { ConnectionStringSSO = decryptedConnSSO, ConnectionStringSIA = decryptedConnSIA });
             builder.Services.AddControllers();
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen(options =>
@@ -77,7 +90,7 @@ namespace astratech_apps_backend
             builder.Services.AddAuthorizationBuilder()
                 .AddPolicy("HasPermission", policy =>
                 {
-                    policy.AddRequirements(new HasPermissionRequirement(""));
+                    policy.AddRequirements(new HasPermissionRequirement());
                 });
 
             builder.Services.AddCors(options =>
@@ -125,6 +138,14 @@ namespace astratech_apps_backend
                     return result;
                 };
             });
+
+            Log.Logger = new LoggerConfiguration().WriteTo.MSSqlServer(connectionString: decryptedConnSIA, sinkOptions: new MSSqlServerSinkOptions
+            {
+                TableName = "TRX_ErrorLog",
+                AutoCreateSqlTable = true
+            }).MinimumLevel.Warning().CreateLogger();
+
+            builder.Host.UseSerilog();
 
             var app = builder.Build();
 

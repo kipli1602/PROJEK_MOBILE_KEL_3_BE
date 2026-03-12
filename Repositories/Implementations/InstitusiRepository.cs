@@ -1,165 +1,156 @@
 ﻿using astratech_apps_backend.DTOs.Institusi;
-using astratech_apps_backend.Models;
+using astratech_apps_backend.DTOs.Institusi.Request;
+using astratech_apps_backend.Helpers;
 using astratech_apps_backend.Repositories.Interfaces;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
 namespace astratech_apps_backend.Repositories.Implementations
 {
-    public class InstitusiRepository(IConfiguration config) : IInstitusiRepository
+    public class InstitusiRepository(DatabaseConfig dbConfig, ILogger<InstitusiRepository> logger) : IInstitusiRepository
     {
-        private readonly string _conn = PolmanAstraLibrary.PolmanAstraLibrary.Decrypt(config.GetConnectionString("DefaultConnection")!, Environment.GetEnvironmentVariable("DECRYPT_KEY_CONNECTION_STRING"));
+        private readonly string _conn = dbConfig.ConnectionStringSIA;
+        private readonly ILogger<InstitusiRepository> _logger = logger;
 
-        public async Task<int> CreateAsync(CreateInstitusiRequest dto, string createdBy)
+        public async Task<int> CreateAsync(CreateInstitusiRequest dto, string username)
         {
-            await using var conn = new SqlConnection(_conn);
-            await using var cmd = new SqlCommand("sia_createInstitusi", conn)
+            try
             {
-                CommandType = CommandType.StoredProcedure
-            };
-            cmd.Parameters.AddWithValue("@NamaInstitusi", dto.NamaInstitusi);
-            cmd.Parameters.AddWithValue("@NamaDirektur", dto.NamaDirektur);
-            cmd.Parameters.AddWithValue("@NamaWadir1", dto.NamaWadir1);
-            cmd.Parameters.AddWithValue("@NamaWadir2", dto.NamaWadir2);
-            cmd.Parameters.AddWithValue("@NamaWadir3", dto.NamaWadir3);
-            cmd.Parameters.AddWithValue("@NamaWadir4", dto.NamaWadir4);
-            cmd.Parameters.AddWithValue("@Alamat", dto.Alamat);
-            cmd.Parameters.AddWithValue("@KodePos", dto.KodePos);
-            cmd.Parameters.AddWithValue("@Telepon", dto.Telepon);
-            cmd.Parameters.AddWithValue("@Fax", dto.Fax);
-            cmd.Parameters.AddWithValue("@Email", dto.Email);
-            cmd.Parameters.AddWithValue("@Website", dto.Website);
-            cmd.Parameters.AddWithValue("@TanggalBerdiri", dto.TanggalBerdiri);
-            cmd.Parameters.AddWithValue("@NomorSK", dto.NomorSK);
-            cmd.Parameters.AddWithValue("@TanggalSK", dto.TanggalSK);
-            cmd.Parameters.AddWithValue("@CreatedBy", createdBy);
+                await using var conn = new SqlConnection(_conn);
 
-            await conn.OpenAsync();
-            var newId = await cmd.ExecuteScalarAsync();
-            return Convert.ToInt32(newId);
-        }
+                var parameters = new DynamicParameters(dto);
+                parameters.Add("@CreatedBy", username);
+                var newId = await conn.ExecuteScalarAsync<int>("INS_MST_Create", parameters, commandType: CommandType.StoredProcedure);
 
-        public async Task<(IEnumerable<Institusi>, int totalData)> GetAllAsync(GetAllInstitusiRequest dto)
-        {
-            var list = new List<Institusi>();
-            int totalData = 0;
-
-            await using var conn = new SqlConnection(_conn);
-            await using var cmd = new SqlCommand("sia_getDataInstitusi", conn)
-            {
-                CommandType = CommandType.StoredProcedure
-            };
-            cmd.Parameters.AddWithValue("@Keyword", dto.SearchKeyword);
-            cmd.Parameters.AddWithValue("@Status", dto.Status);
-            cmd.Parameters.AddWithValue("@Urut", dto.Urut);
-            cmd.Parameters.AddWithValue("@Halaman", dto.PageNumber);
-            cmd.Parameters.AddWithValue("@Limit", dto.PageSize);
-
-            await conn.OpenAsync();
-            await using var reader = await cmd.ExecuteReaderAsync();
-            if (await reader.ReadAsync())
-            {
-                totalData = reader.GetInt32(reader.GetOrdinal("Count"));
-                do
-                {
-                    list.Add(new Institusi
-                    {
-                        Id = reader.GetInt16(reader.GetOrdinal("ins_id")),
-                        RowNumber = reader.GetInt64(reader.GetOrdinal("rownum")),
-                        NamaInstitusi = reader.GetString(reader.GetOrdinal("ins_nama")),
-                        NamaDirektur = reader.GetString(reader.GetOrdinal("ins_direktur")),
-                        TanggalSK = reader.GetDateTime(reader.GetOrdinal("ins_tgl_sk")),
-                        NomorSK = reader.GetString(reader.GetOrdinal("ins_no_sk")),
-                        Status = reader.GetString(reader.GetOrdinal("ins_status")),
-                    });
-                } while (await reader.ReadAsync());
+                return newId;
             }
-            return (list, totalData);
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal menambahkan institusi baru. | [{Username}]", username);
+                return 0;
+            }
         }
 
-        public async Task<Institusi?> GetByIdAsync(short id)
+        public async Task<(IEnumerable<Institusi>, int totalData)> GetAllAsync(GetAllInstitusiRequest dto, string username)
         {
-            await using var conn = new SqlConnection(_conn);
-            await using var cmd = new SqlCommand("sia_detailInstitusi", conn)
+            try
             {
-                CommandType = CommandType.StoredProcedure
-            };
-            cmd.Parameters.AddWithValue("@Id", id);
+                await using var conn = new SqlConnection(_conn);
 
-            await conn.OpenAsync();
-            await using var reader = await cmd.ExecuteReaderAsync();
-            if (await reader.ReadAsync())
+                var parameters = new
+                {
+                    Keyword = dto.SearchKeyword,
+                    dto.Status,
+                    dto.Urut,
+                    Halaman = dto.PageNumber,
+                    Limit = dto.PageSize
+                };
+                var result = await conn.QueryAsync<dynamic>("INS_MST_GetData", parameters, commandType: CommandType.StoredProcedure);
+
+                var list = new List<Institusi>();
+                int totalData = 0;
+
+                if (result.Any())
+                {
+                    totalData = (int)result.First().Count;
+
+                    list = [.. result.Select(row => new Institusi
+                    {
+                        Id = (short)row.ins_id,
+                        RowNumber = (long)row.rownum,
+                        NamaInstitusi = (string)row.ins_nama,
+                        NamaDirektur = (string)row.ins_direktur,
+                        TanggalSK = (DateTime)row.ins_tgl_sk,
+                        NomorSK = (string)row.ins_no_sk,
+                        Status = (string)row.ins_status
+                    })];
+                }
+
+                return (list, totalData);
+            }
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Gagal mendapatkan data institusi. | [{Username}]", username);
+                return ([], 0);
+            }
+        }
+
+        public async Task<Institusi?> GetByIdAsync(short id, string username)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var row = await conn.QueryFirstOrDefaultAsync<dynamic>("INS_MST_Detail", new { Id = id }, commandType: CommandType.StoredProcedure);
+                if (row == null) return null;
+
                 return new Institusi
                 {
-                    NamaInstitusi = reader.GetString(reader.GetOrdinal("ins_nama")),
-                    NamaDirektur = reader.GetString(reader.GetOrdinal("ins_direktur")),
-                    NamaWadir1 = reader.GetString(reader.GetOrdinal("ins_wadir1")),
-                    NamaWadir2 = reader.GetString(reader.GetOrdinal("ins_wadir2")),
-                    NamaWadir3 = reader.GetString(reader.GetOrdinal("ins_wadir3")),
-                    NamaWadir4 = reader.GetString(reader.GetOrdinal("ins_wadir4")),
-                    Alamat = reader.GetString(reader.GetOrdinal("ins_alamat")),
-                    KodePos = reader.GetString(reader.GetOrdinal("ins_kodepos")),
-                    Telepon = reader.GetString(reader.GetOrdinal("ins_telepon")),
-                    Fax = reader.GetString(reader.GetOrdinal("ins_fax")),
-                    Email = reader.GetString(reader.GetOrdinal("ins_email")),
-                    Website = reader.GetString(reader.GetOrdinal("ins_website")),
-                    TanggalBerdiri = reader.GetDateTime(reader.GetOrdinal("ins_tgl_berdiri")),
-                    NomorSK = reader.GetString(reader.GetOrdinal("ins_no_sk")),
-                    TanggalSK = reader.GetDateTime(reader.GetOrdinal("ins_tgl_sk")),
-                    Status = reader.GetString(reader.GetOrdinal("ins_status")),
+                    NamaInstitusi = (string)row.ins_nama,
+                    NamaDirektur = (string)row.ins_direktur,
+                    NamaWadir1 = (string)row.ins_wadir1,
+                    NamaWadir2 = (string)row.ins_wadir2,
+                    NamaWadir3 = (string)row.ins_wadir3,
+                    NamaWadir4 = (string)row.ins_wadir4,
+                    Alamat = (string)row.ins_alamat,
+                    KodePos = (string)row.ins_kodepos,
+                    Telepon = (string)row.ins_telepon,
+                    Fax = (string)row.ins_fax,
+                    Email = (string)row.ins_email,
+                    Website = (string)row.ins_website,
+                    TanggalBerdiri = (DateTime)row.ins_tgl_berdiri,
+                    NomorSK = (string)row.ins_no_sk,
+                    TanggalSK = (DateTime)row.ins_tgl_sk,
+                    Status = (string)row.ins_status
                 };
             }
-            return null;
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan data institusi. | [{Username}]", username);
+                return null;
+            }
         }
 
-        public async Task<bool> SetStatusAsync(short id, string updatedBy)
+        public async Task<bool> SetStatusAsync(short id, string username)
         {
-            await using var conn = new SqlConnection(_conn);
-            await using var cmd = new SqlCommand("sia_setStatusInstitusi", conn)
+            try
             {
-                CommandType = CommandType.StoredProcedure
-            };
-            cmd.Parameters.AddWithValue("@Id", id);
-            cmd.Parameters.AddWithValue("@UpdatedBy", updatedBy);
+                await using var conn = new SqlConnection(_conn);
 
-            // PASTIKAN [SET NOCOUNT ON] PADA STORED PROCEDURE DIHAPUS AGAR TERHITUNG ADA ROWS AFFECTEDNYA!
+                var parameters = new
+                {
+                    Id = id,
+                    UpdatedBy = username
+                };
+                await conn.ExecuteAsync("INS_MST_SetStatus", parameters, commandType: CommandType.StoredProcedure);
 
-            await conn.OpenAsync();
-            var rowsAffected = await cmd.ExecuteNonQueryAsync();
-            return rowsAffected > 0;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal menyimpan data institusi. | [{Username}]", username);
+                return false;
+            }
         }
 
-        public async Task<bool> UpdateAsync(UpdateInstitusiRequest dto, string updatedBy)
+        public async Task<bool> UpdateAsync(UpdateInstitusiRequest dto, string username)
         {
-            await using var conn = new SqlConnection(_conn);
-            await using var cmd = new SqlCommand("sia_editInstitusi", conn)
+            try
             {
-                CommandType = CommandType.StoredProcedure
-            };
-            cmd.Parameters.AddWithValue("@Id", dto.Id);
-            cmd.Parameters.AddWithValue("@NamaInstitusi", dto.NamaInstitusi);
-            cmd.Parameters.AddWithValue("@NamaDirektur", dto.NamaDirektur);
-            cmd.Parameters.AddWithValue("@NamaWadir1", dto.NamaWadir1);
-            cmd.Parameters.AddWithValue("@NamaWadir2", dto.NamaWadir2);
-            cmd.Parameters.AddWithValue("@NamaWadir3", dto.NamaWadir3);
-            cmd.Parameters.AddWithValue("@NamaWadir4", dto.NamaWadir4);
-            cmd.Parameters.AddWithValue("@Alamat", dto.Alamat);
-            cmd.Parameters.AddWithValue("@KodePos", dto.KodePos);
-            cmd.Parameters.AddWithValue("@Telepon", dto.Telepon);
-            cmd.Parameters.AddWithValue("@Fax", dto.Fax);
-            cmd.Parameters.AddWithValue("@Email", dto.Email);
-            cmd.Parameters.AddWithValue("@Website", dto.Website);
-            cmd.Parameters.AddWithValue("@TanggalBerdiri", dto.TanggalBerdiri);
-            cmd.Parameters.AddWithValue("@NomorSK", dto.NomorSK);
-            cmd.Parameters.AddWithValue("@TanggalSK", dto.TanggalSK);
-            cmd.Parameters.AddWithValue("@UpdatedBy", updatedBy);
+                await using var conn = new SqlConnection(_conn);
 
-            // PASTIKAN [SET NOCOUNT ON] PADA STORED PROCEDURE DIHAPUS AGAR TERHITUNG ADA ROWS AFFECTEDNYA!
+                var parameters = new DynamicParameters(dto);
+                parameters.Add("@UpdatedBy", username);
+                await conn.ExecuteAsync("INS_MST_Edit", parameters, commandType: CommandType.StoredProcedure);
 
-            await conn.OpenAsync();
-            var rowsAffected = await cmd.ExecuteNonQueryAsync();
-            return rowsAffected > 0;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal menyimpan data institusi. | [{Username}]", username);
+                return false;
+            }
         }
     }
 }

@@ -15,7 +15,26 @@ namespace astratech_apps_backend.Services.Implementations
         {
             return await Task.Run(() =>
             {
-                return (true, "");
+                try
+                {
+                    using var connection = new LdapConnection(_ldapServer);
+                    connection.AuthType = AuthType.Basic;
+                    connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
+                    connection.Bind(new NetworkCredential($"polman\\{username}", password));
+                    return (true, "");
+                }
+                catch (LdapException ex)
+                {
+                    if (ex.ErrorCode == 49) return (false, "Username atau password tidak valid.");
+
+                    _logger.LogError(ex, "Koneksi ke server LDAP gagal. | [{Username}]", username);
+                    return (false, "Koneksi ke server LDAP gagal.");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Terjadi kesalahan pada proses autentikasi. | [{Username}]", username);
+                    return (false, "Terjadi kesalahan pada proses autentikasi.");
+                }
             });
         }
 
@@ -38,9 +57,7 @@ namespace astratech_apps_backend.Services.Implementations
                         SearchScope.Subtree,
                         attributeName
                     )
-                    {
-                        SizeLimit = 1
-                    };
+                    { SizeLimit = 1 };
 
                     var searchResponse = (SearchResponse)connection.SendRequest(searchRequest);
 
@@ -55,14 +72,9 @@ namespace astratech_apps_backend.Services.Implementations
                     }
                     return null;
                 }
-                catch (LdapException ex)
-                {
-                    _logger.LogError(ex, "Koneksi ke server LDAP gagal: {Error}", ex.Message);
-                    return samAccountName;
-                }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Gagal mendapatkan atribut {Attribute} untuk username {User}", attributeName, samAccountName);
+                    _logger.LogError(ex, "Gagal mendapatkan atribut {AttributeName}. | [{Username}]", attributeName, samAccountName);
                     return samAccountName;
                 }
             });

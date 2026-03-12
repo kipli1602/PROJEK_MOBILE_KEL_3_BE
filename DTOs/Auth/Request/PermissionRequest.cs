@@ -1,19 +1,19 @@
 ﻿using System.ComponentModel.DataAnnotations;
 
-namespace astratech_apps_backend.DTOs.Auth
+namespace astratech_apps_backend.DTOs.Auth.Request
 {
-    public class PermissionRequestDto
+    public record PermissionRequest
     {
         [Required(ErrorMessage = "Nama akun harus diisi.")]
         [StringLength(50)]
-        public string Username { get; set; } = string.Empty;
+        public string Username { get; init; } = string.Empty;
 
         [Required(ErrorMessage = "ID aplikasi harus diisi.")]
         [StringLength(5)]
-        public string AppId { get; set; } = string.Empty;
+        public string AppId { get; init; } = string.Empty;
 
         [Required(ErrorMessage = "ID role harus diisi.")]
         [StringLength(10)]
-        public string RoleId { get; set; } = string.Empty;
+        public string RoleId { get; init; } = string.Empty;
     }
 }

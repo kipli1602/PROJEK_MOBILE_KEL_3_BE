@@ -10,36 +10,20 @@ namespace astratech_apps_backend.Helpers
 
         protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, HasPermissionRequirement requirement)
         {
-            if (context.Resource is not HttpContext httpContext)
-            {
-                context.Fail();
-                return;
-            }
+            var endpoint = context.Resource as Endpoint ?? (context.Resource as HttpContext)?.GetEndpoint();
 
-            var endpoint = httpContext.GetEndpoint();
             if (endpoint == null)
             {
                 context.Fail();
                 return;
             }
 
-            RequiresPermissionAttribute? permissionAttribute = null;
-
-            foreach (var metadataItem in endpoint.Metadata)
-            {
-                if (metadataItem is RequiresPermissionAttribute attribute)
-                {
-                    permissionAttribute = attribute;
-                    break;
-                }
-            }
+            var permissionAttribute = endpoint.Metadata.GetMetadata<RequiresPermissionAttribute>();
 
             if (permissionAttribute == null)
             {
                 return;
             }
-
-            var requiredPermission = permissionAttribute.Permission;
 
             var roleId = context.User.FindFirstValue("idrole");
             var appId = context.User.FindFirstValue("idapp");
@@ -51,9 +35,19 @@ namespace astratech_apps_backend.Helpers
                 return;
             }
 
-            bool hasPermission = await _userService.HasPermissionAsync(username, appId, roleId, requiredPermission);
+            bool hasAccess = false;
 
-            if (hasPermission)
+            foreach (var permission in permissionAttribute.Permissions)
+            {
+                bool hasPermission = await _userService.HasPermissionAsync(username, appId, roleId, permission);
+                if (hasPermission)
+                {
+                    hasAccess = true;
+                    break;
+                }
+            }
+
+            if (hasAccess)
             {
                 context.Succeed(requirement);
             }

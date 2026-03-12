@@ -1,58 +1,51 @@
-﻿using astratech_apps_backend.Models;
+﻿using astratech_apps_backend.DTOs.Auth;
+using astratech_apps_backend.Helpers;
 using astratech_apps_backend.Services.Interfaces;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using System.Data;
 
 namespace astratech_apps_backend.Services.Implementations
 {
-    public class UserService(IConfiguration config) : IUserService
+    public class UserService(DatabaseConfig dbConfig, ILogger<UserService> logger) : IUserService
     {
-        private readonly string _conn = PolmanAstraLibrary.PolmanAstraLibrary.Decrypt(config.GetConnectionString("DefaultConnection")!, Environment.GetEnvironmentVariable("DECRYPT_KEY_CONNECTION_STRING"));
-        private const string UsernameParam = "@Username";
-        private const string ApplicationParam = "@Aplikasi";
-        private const string RoleParam = "@Role";
+        private readonly string _conn = dbConfig.ConnectionStringSSO;
+        private readonly ILogger<UserService> _logger = logger;
 
         public async Task<(bool IsSuccess, List<Aplikasi> ListAplikasi, string? ErrorMessage)> AuthenticateAsync(string username, string jenisAplikasi)
         {
             try
             {
-                var list = new List<Aplikasi>();
-                bool isUserExist = false;
-
                 await using var conn = new SqlConnection(_conn);
-                await using var cmd = new SqlCommand("sso_getAppByUsername", conn)
-                {
-                    CommandType = CommandType.StoredProcedure
-                };
-                cmd.Parameters.AddWithValue(UsernameParam, username);
-                cmd.Parameters.AddWithValue("@JenisAplikasi", jenisAplikasi);
 
-                await conn.OpenAsync();
-                await using var reader = await cmd.ExecuteReaderAsync();
-                if (await reader.ReadAsync())
+                var parameters = new
                 {
-                    isUserExist = true;
-                    do
-                    {
-                        list.Add(new Aplikasi
-                        {
-                            NamaAplikasi = reader.GetString(reader.GetOrdinal("app_deskripsi")),
-                            NamaRole = reader.GetString(reader.GetOrdinal("rol_deskripsi")),
-                            Root = reader.GetString(reader.GetOrdinal("app_tautan")),
-                            AppId = reader.GetString(reader.GetOrdinal("app_id")),
-                            RoleId = reader.GetString(reader.GetOrdinal("rol_id")),
-                            AppIcon = reader.GetString(reader.GetOrdinal("app_icon"))
-                        });
-                    } while (await reader.ReadAsync());
+                    Username = username,
+                    JenisAplikasi = jenisAplikasi
+                };
+                var result = await conn.QueryAsync<dynamic>("ATH_TRX_GetAppByUsername", parameters, commandType: CommandType.StoredProcedure);
+
+                if (!result.Any())
+                {
+                    return (false, [], "Username atau password tidak valid.");
                 }
 
-                if (isUserExist)
-                    return (true, list, "");
-                return (false, list, "Username atau password tidak valid.");
+                var list = result.Select(row => new Aplikasi
+                {
+                    NamaAplikasi = (string)row.app_deskripsi,
+                    NamaRole = (string)row.rol_deskripsi,
+                    Root = (string)row.app_tautan,
+                    AppId = (string)row.app_id,
+                    RoleId = (string)row.rol_id,
+                    AppIcon = (string)row.app_icon
+                }).ToList();
+
+                return (true, list, null);
             }
             catch (Exception ex)
             {
-                return (false, [], $"Gagal mendapatkan daftar aplikasi: {ex.Message}");
+                _logger.LogError(ex, "Gagal mendapatkan daftar aplikasi. | [{Username}]", username);
+                return (false, [], "Gagal mendapatkan daftar aplikasi.");
             }
         }
 
@@ -60,33 +53,26 @@ namespace astratech_apps_backend.Services.Implementations
         {
             try
             {
-                var list = new List<Menu>();
-
                 await using var conn = new SqlConnection(_conn);
-                await using var cmd = new SqlCommand("sso_getMenuByUsername", conn)
-                {
-                    CommandType = CommandType.StoredProcedure
-                };
-                cmd.Parameters.AddWithValue(UsernameParam, username);
-                cmd.Parameters.AddWithValue(ApplicationParam, aplikasi);
-                cmd.Parameters.AddWithValue(RoleParam, role);
 
-                await conn.OpenAsync();
-                await using var reader = await cmd.ExecuteReaderAsync();
-                if (await reader.ReadAsync())
+                var parameters = new
                 {
-                    do
-                    {
-                        list.Add(new Menu
-                        {
-                            Id = reader.GetInt32(reader.GetOrdinal("men_id")),
-                            ParentId = reader.GetInt32(reader.GetOrdinal("men_parent_id")),
-                            Icon = reader.GetString(reader.GetOrdinal("men_icon")),
-                            Label = reader.GetString(reader.GetOrdinal("men_nama")),
-                            Href = reader.GetString(reader.GetOrdinal("men_link"))
-                        });
-                    } while (await reader.ReadAsync());
-                }
+                    Username = username,
+                    Aplikasi = aplikasi,
+                    Role = role
+                };
+                var result = await conn.QueryAsync<dynamic>("ATH_TRX_GetMenuByUsername", parameters, commandType: CommandType.StoredProcedure);
+
+                var list = result.Select(row => new Menu
+                {
+                    Id = (int)row.men_id,
+                    ParentId = (int)row.men_parent_id,
+                    Icon = (string)row.men_icon,
+                    Label = (string)row.men_nama,
+                    Href = (string)row.men_link
+                }).ToList();
+
+                if (list.Count == 0) return (true, list, null);
 
                 var lookup = list.ToLookup(p => p.ParentId);
                 foreach (var menu in list)
@@ -94,11 +80,12 @@ namespace astratech_apps_backend.Services.Implementations
                     menu.Children = [.. lookup[menu.Id]];
                 }
 
-                return (true, lookup[0].ToList(), "");
+                return (true, lookup[0].ToList(), null);
             }
             catch (Exception ex)
             {
-                return (false, [], $"Gagal mendapatkan daftar menu: {ex.Message}");
+                _logger.LogError(ex, "Gagal mendapatkan daftar menu. | [{Username}]", username);
+                return (false, [], "Gagal mendapatkan daftar menu.");
             }
         }
 
@@ -106,31 +93,22 @@ namespace astratech_apps_backend.Services.Implementations
         {
             try
             {
-                var list = new List<string>();
-
                 await using var conn = new SqlConnection(_conn);
-                await using var cmd = new SqlCommand("sso_getListAkses", conn)
-                {
-                    CommandType = CommandType.StoredProcedure
-                };
-                cmd.Parameters.AddWithValue(UsernameParam, username);
-                cmd.Parameters.AddWithValue(ApplicationParam, aplikasi);
-                cmd.Parameters.AddWithValue(RoleParam, role);
 
-                await conn.OpenAsync();
-                await using var reader = await cmd.ExecuteReaderAsync();
-                if (await reader.ReadAsync())
+                var parameters = new
                 {
-                    do
-                    {
-                        list.Add(reader.GetString(reader.GetOrdinal("permission")));
-                    } while (await reader.ReadAsync());
-                }
-                return (true, list, "");
+                    Username = username,
+                    Aplikasi = aplikasi,
+                    Role = role
+                };
+                var result = await conn.QueryAsync<string>("ATH_TRX_GetListAkses", parameters, commandType: CommandType.StoredProcedure);
+
+                return (true, result.ToList(), null);
             }
             catch (Exception ex)
             {
-                return (false, [], $"Gagal mendapatkan daftar hak akses: {ex.Message}");
+                _logger.LogError(ex, "Gagal mendapatkan daftar hak akses. | [{Username}]", username);
+                return (false, [], "Gagal mendapatkan daftar hak akses.");
             }
         }
 
@@ -139,25 +117,21 @@ namespace astratech_apps_backend.Services.Implementations
             try
             {
                 await using var conn = new SqlConnection(_conn);
-                await using var cmd = new SqlCommand("sso_getAksesByUsername", conn)
-                {
-                    CommandType = CommandType.StoredProcedure
-                };
-                cmd.Parameters.AddWithValue(UsernameParam, username);
-                cmd.Parameters.AddWithValue(ApplicationParam, aplikasi);
-                cmd.Parameters.AddWithValue(RoleParam, role);
-                cmd.Parameters.AddWithValue("@Permission", permission);
 
-                await conn.OpenAsync();
-                await using var reader = await cmd.ExecuteReaderAsync();
-                if (await reader.ReadAsync())
+                var parameters = new
                 {
-                    return true;
-                }
-                return false;
+                    Username = username,
+                    Aplikasi = aplikasi,
+                    Role = role,
+                    Permission = permission
+                };
+                var result = await conn.QueryFirstOrDefaultAsync<dynamic>("ATH_TRX_GetAksesByUsername", parameters, commandType: CommandType.StoredProcedure);
+
+                return result != null;
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Gagal mendapatkan hak akses. | [{Username}]", username);
                 return false;
             }
         }

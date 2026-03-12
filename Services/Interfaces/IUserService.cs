@@ -1,4 +1,4 @@
-﻿using astratech_apps_backend.Models;
+﻿using astratech_apps_backend.DTOs.Auth;
 
 namespace astratech_apps_backend.Services.Interfaces
 {
