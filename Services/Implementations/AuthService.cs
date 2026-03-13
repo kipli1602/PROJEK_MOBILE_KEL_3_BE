@@ -46,7 +46,7 @@ namespace astratech_apps_backend.Services.Implementations
                 };
 
                 var (token, expiresAt) = GenerateJwtToken(claims, currentIssuer);
-                var nama = await _ldapService.GetDisplayNameAsync(dto.Username) ?? dto.Username;
+                var nama = isLdapBypass ? dto.Username : await _ldapService.GetDisplayNameAsync(dto.Username) ?? dto.Username;
 
                 return new LoginResponse
                 {
