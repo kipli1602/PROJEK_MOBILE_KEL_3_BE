@@ -1,0 +1,1843 @@
+﻿
+--- START OF FILE Controllers/AuthController.cs ---
+
+using astratech_apps_backend.DTOs.Auth.Request;
+using astratech_apps_backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+
+namespace astratech_apps_backend.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class AuthController(IAuthService auth) : ControllerBase
+    {
+        private readonly IAuthService _auth = auth;
+
+        [HttpPost("login")]
+        public async Task<IActionResult> Login([FromBody] LoginRequest dto)
+        {
+            var currentIssuer = $"{Request.Scheme}://{Request.Host.Value}";
+            var res = await _auth.AuthenticateAsync(dto, currentIssuer);
+
+            if (res?.Token == null) return Unauthorized(new { message = res?.ErrorMessage });
+            if (!string.IsNullOrEmpty(res?.ErrorMessage)) return BadRequest(new { message = res?.ErrorMessage });
+            return Ok(res);
+        }
+
+        [Authorize]
+        [HttpPost("getpermission")]
+        public async Task<IActionResult> GetPermission([FromBody] PermissionRequest dto)
+        {
+            var currentIssuer = $"{Request.Scheme}://{Request.Host.Value}";
+            var res = await _auth.GetPermissionAsync(dto, currentIssuer);
+
+            if (res?.Token == null) return Unauthorized(new { message = res?.ErrorMessage });
+            if (!string.IsNullOrEmpty(res?.ErrorMessage)) return BadRequest(new { message = res?.ErrorMessage });
+            return Ok(res);
+        }
+
+        [Authorize]
+        [HttpPost("getmenu")]
+        public async Task<IActionResult> GetMenu([FromBody] PermissionRequest dto)
+        {
+            var username = User.FindFirstValue("namaakun");
+            var appId = User.FindFirstValue("idapp");
+            var roleId = User.FindFirstValue("idrole");
+
+            if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(appId) || string.IsNullOrEmpty(roleId))
+            {
+                return Unauthorized();
+            }
+
+            if (dto == null) return NotFound();
+
+            var res = await _auth.GetMenuAsync(dto);
+            if (!string.IsNullOrEmpty(res?.ErrorMessage)) return BadRequest(new { message = res?.ErrorMessage });
+            return Ok(res);
+        }
+    }
+}
+
+
+--- END OF FILE Controllers/AuthController.cs ---
+
+
+--- START OF FILE Controllers/InstitusiController.cs ---
+
+using astratech_apps_backend.DTOs.Institusi;
+using astratech_apps_backend.DTOs.Institusi.Request;
+using astratech_apps_backend.DTOs.Institusi.Response;
+using astratech_apps_backend.Helpers;
+using astratech_apps_backend.Repositories.Interfaces;
+using AutoMapper;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+
+namespace astratech_apps_backend.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    [Authorize]
+    public class InstitusiController(IInstitusiRepository repo, IMapper mapper) : ControllerBase
+    {
+        private readonly IInstitusiRepository _repo = repo;
+        private readonly IMapper _mapper = mapper;
+        private string? GetCurrentUsername() => User.FindFirstValue("namaakun");
+
+        [HttpGet]
+        [RequiresPermission("institusi.view")]
+        public async Task<IActionResult> GetAll([FromQuery] GetAllInstitusiRequest dto)
+        {
+            var username = GetCurrentUsername();
+            if (string.IsNullOrEmpty(username)) return Unauthorized();
+
+            var (list, totalData) = await _repo.GetAllAsync(dto, username);
+
+            var dataDTO = _mapper.Map<List<Institusi>>(list);
+
+            var response = new GetAllInstitusiResponse
+            {
+                Data = dataDTO,
+                TotalData = totalData,
+                TotalHalaman = ((totalData - 1) / dto.PageSize) + 1
+            };
+
+            return Ok(response);
+        }
+
+        [HttpGet("{id}")]
+        [RequiresPermission("institusi.view")]
+        public async Task<IActionResult> GetById(short id)
+        {
+            var username = GetCurrentUsername();
+            if (string.IsNullOrEmpty(username)) return Unauthorized();
+
+            var dataDto = await _repo.GetByIdAsync(id, username);
+            if (dataDto == null) return NotFound(new { message = "Data institusi tidak ditemukan." });
+
+            return Ok(dataDto);
+        }
+
+        [HttpPost]
+        [RequiresPermission("institusi.create")]
+        public async Task<IActionResult> Create([FromBody] CreateInstitusiRequest dto)
+        {
+            var username = GetCurrentUsername();
+            if (string.IsNullOrEmpty(username)) return Unauthorized();
+
+            var newId = await _repo.CreateAsync(dto, username);
+
+            return Ok(new { message = "Data institusi berhasil disimpan.", id = newId });
+        }
+
+        [HttpPut]
+        [RequiresPermission("institusi.edit")]
+        public async Task<IActionResult> Update([FromBody] UpdateInstitusiRequest dto)
+        {
+            var username = GetCurrentUsername();
+            if (string.IsNullOrEmpty(username)) return Unauthorized();
+
+            var success = await _repo.UpdateAsync(dto, username);
+            if (!success) return NotFound(new { message = "Data institusi tidak ditemukan." });
+
+            return Ok(new { message = "Data institusi berhasil disimpan." });
+        }
+
+        [HttpPatch("{id}/status")]
+        [RequiresPermission("institusi.edit")]
+        public async Task<IActionResult> SetStatus(short id)
+        {
+            var username = GetCurrentUsername();
+            if (string.IsNullOrEmpty(username)) return Unauthorized();
+
+            var success = await _repo.SetStatusAsync(id, username);
+            if (!success) return NotFound(new { message = "Data institusi tidak ditemukan." });
+
+            return Ok(new { message = "Data institusi berhasil disimpan." });
+        }
+    }
+}
+
+
+--- END OF FILE Controllers/InstitusiController.cs ---
+
+
+--- START OF FILE Controllers/SiaMobileController.cs ---
+
+namespace astratech_apps_backend.Controllers
+{
+    public class SiaMobileController
+    {
+    }
+}
+
+
+--- END OF FILE Controllers/SiaMobileController.cs ---
+
+
+--- START OF FILE Controllers/UploadController.cs ---
+
+using astratech_apps_backend.DTOs.Upload.Request;
+using astratech_apps_backend.Helpers;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+
+namespace astratech_apps_backend.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    [Authorize]
+    public class UploadController(IConfiguration config, ILogger<UploadController> logger) : ControllerBase
+    {
+        private readonly IConfiguration _config = config;
+        private readonly ILogger<UploadController> _logger = logger;
+        private string? GetCurrentUsername() => User.FindFirstValue("namaakun");
+
+        [HttpPost]
+        public async Task<IActionResult> UploadFile([FromForm] UploadRequest dto)
+        {
+            var username = GetCurrentUsername();
+            var file = dto.File;
+            var modul = dto.Modul;
+
+            if (file == null || file.Length == 0) return BadRequest(new { message = "Berkas tidak boleh kosong." });
+
+            string safeModulName = new([.. modul.Where(char.IsLetterOrDigit)]);
+            if (string.IsNullOrWhiteSpace(safeModulName)) safeModulName = "General";
+
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            bool isValidSignature = FileSignatureValidator.IsValidFileSignature(file.OpenReadStream(), ext);
+            if (!isValidSignature)
+            {
+                _logger.LogWarning("Percobaan unggah berkas dengan signature tidak valid. Nama berkas: {FileName}. | [{Username}]", file.FileName, username);
+                return BadRequest(new { message = "Isi berkas tidak sesuai dengan ekstensinya." });
+            }
+
+            if (!IsValidFileSize(file.Length, ext, out string errorMessage)) return BadRequest(new { message = errorMessage });
+
+            try
+            {
+                string guid = Guid.NewGuid().ToString("N");
+                string timestamp = DateTime.Now.ToString("yyyyMMddHHmmss");
+                string newFileName = $"{guid}_{timestamp}{ext}";
+                string basePath = _config["UploadSettings:storagePath"] ?? Path.Combine(Directory.GetCurrentDirectory(), "Files");
+                string storagePath = Path.Combine(basePath, safeModulName);
+
+                if (!Directory.Exists(storagePath)) Directory.CreateDirectory(storagePath);
+
+                string fullPath = Path.Combine(storagePath, newFileName);
+
+                await using var stream = new FileStream(fullPath, FileMode.Create);
+                await file.CopyToAsync(stream);
+
+                return Ok(new { message = "Berkas berhasil diunggah.", fileName = $"{safeModulName}/{newFileName}" });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal menyimpan berkas {FileName}. | [{Username}]", file.FileName, username);
+                return StatusCode(500, new { message = "Terjadi kesalahan pada server saat menyimpan berkas." });
+            }
+        }
+
+        private bool IsValidFileSize(long fileSizeBytes, string ext, out string errorMessage)
+        {
+            errorMessage = string.Empty;
+            long maxBytes;
+            string category;
+
+            const long MB_TO_BYTES = 1048576;
+
+            switch (ext)
+            {
+                case ".jpg":
+                case ".jpeg":
+                case ".png":
+                    maxBytes = _config.GetValue<long>("UploadSettings:maxSizeMBImage") * MB_TO_BYTES;
+                    category = "Gambar";
+                    break;
+
+                case ".mp4":
+                    maxBytes = _config.GetValue<long>("UploadSettings:maxSizeMBVideo") * MB_TO_BYTES;
+                    category = "Video";
+                    break;
+
+                case ".zip":
+                    maxBytes = _config.GetValue<long>("UploadSettings:maxSizeMBArchive") * MB_TO_BYTES;
+                    category = "Arsip";
+                    break;
+
+                case ".txt":
+                case ".csv":
+                case ".docx":
+                case ".pptx":
+                case ".xlsx":
+                case ".pdf":
+                    maxBytes = _config.GetValue<long>("UploadSettings:maxSizeMBDocument") * MB_TO_BYTES;
+                    category = "Dokumen";
+                    break;
+
+                default:
+                    errorMessage = "Ekstensi berkas tidak didukung oleh sistem.";
+                    return false;
+            }
+
+            if (fileSizeBytes > maxBytes)
+            {
+                errorMessage = $"Ukuran berkas {category} melebihi batas maksimal ({maxBytes / MB_TO_BYTES} MB).";
+                return false;
+            }
+
+            return true;
+        }
+    }
+}
+
+
+--- END OF FILE Controllers/UploadController.cs ---
+
+
+--- START OF FILE DTOs/Auth/Request/LoginRequest.cs ---
+
+using System.ComponentModel.DataAnnotations;
+
+namespace astratech_apps_backend.DTOs.Auth.Request
+{
+    public record LoginRequest
+    {
+        [Required(ErrorMessage = "Nama akun harus diisi.")]
+        [StringLength(50)]
+        public string Username { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Kata sandi harus diisi.")]
+        public string Password { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Jenis aplikasi harus diisi.")]
+        public string JenisAplikasi { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Auth/Request/LoginRequest.cs ---
+
+
+--- START OF FILE DTOs/Auth/Request/PermissionRequest.cs ---
+
+using System.ComponentModel.DataAnnotations;
+
+namespace astratech_apps_backend.DTOs.Auth.Request
+{
+    public record PermissionRequest
+    {
+        [Required(ErrorMessage = "Nama akun harus diisi.")]
+        [StringLength(50)]
+        public string Username { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "ID aplikasi harus diisi.")]
+        [StringLength(5)]
+        public string AppId { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "ID role harus diisi.")]
+        [StringLength(10)]
+        public string RoleId { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Auth/Request/PermissionRequest.cs ---
+
+
+--- START OF FILE DTOs/Auth/Response/LoginResponse.cs ---
+
+namespace astratech_apps_backend.DTOs.Auth.Response
+{
+    public record LoginResponse
+    {
+        public string Token { get; init; } = string.Empty;
+        public string Nama { get; init; } = string.Empty;
+        public List<Aplikasi> ListAplikasi { get; init; } = [];
+        public DateTime? ExpiresAt { get; init; } = null;
+        public string ErrorMessage { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Auth/Response/LoginResponse.cs ---
+
+
+--- START OF FILE DTOs/Auth/Response/MenuResponse.cs ---
+
+namespace astratech_apps_backend.DTOs.Auth.Response
+{
+    public record MenuResponse
+    {
+        public List<Menu> ListMenu { get; init; } = [];
+        public string ErrorMessage { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Auth/Response/MenuResponse.cs ---
+
+
+--- START OF FILE DTOs/Auth/Response/PermissionResponse.cs ---
+
+namespace astratech_apps_backend.DTOs.Auth.Response
+{
+    public record PermissionResponse
+    {
+        public string Token { get; init; } = string.Empty;
+        public List<string> ListPermission { get; init; } = [];
+        public DateTime? ExpiresAt { get; init; } = null;
+        public string ErrorMessage { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Auth/Response/PermissionResponse.cs ---
+
+
+--- START OF FILE DTOs/Auth/Aplikasi.cs ---
+
+namespace astratech_apps_backend.DTOs.Auth
+{
+    public record Aplikasi
+    {
+        public string NamaAplikasi { get; init; } = string.Empty;
+        public string NamaRole { get; init; } = string.Empty;
+        public string Root { get; init; } = string.Empty;
+        public string AppId { get; init; } = string.Empty;
+        public string RoleId { get; init; } = string.Empty;
+        public string AppIcon { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Auth/Aplikasi.cs ---
+
+
+--- START OF FILE DTOs/Auth/Menu.cs ---
+
+namespace astratech_apps_backend.DTOs.Auth
+{
+    public record Menu
+    {
+        public int Id { get; init; }
+        public int ParentId { get; init; }
+        public string Icon { get; init; } = string.Empty;
+        public string Label { get; init; } = string.Empty;
+        public string Href { get; init; } = string.Empty;
+        public List<Menu> Children { get; set; } = [];
+    }
+}
+
+
+--- END OF FILE DTOs/Auth/Menu.cs ---
+
+
+--- START OF FILE DTOs/Institusi/Request/CreateInstitusiRequest.cs ---
+
+using System.ComponentModel.DataAnnotations;
+
+namespace astratech_apps_backend.DTOs.Institusi.Request
+{
+    public record CreateInstitusiRequest
+    {
+        [Required(ErrorMessage = "Nama institusi harus diisi.")]
+        [StringLength(100)]
+        public string NamaInstitusi { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Nama direktur harus diisi.")]
+        [StringLength(50)]
+        public string NamaDirektur { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Nama wakil direktur 1 harus diisi.")]
+        [StringLength(50)]
+        public string NamaWadir1 { get; init; } = string.Empty;
+
+        [StringLength(50)]
+        public string NamaWadir2 { get; init; } = string.Empty;
+
+        [StringLength(50)]
+        public string NamaWadir3 { get; init; } = string.Empty;
+
+        [StringLength(50)]
+        public string NamaWadir4 { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Alamat harus diisi.")]
+        [StringLength(200)]
+        public string Alamat { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Kode pos harus diisi.")]
+        [StringLength(5)]
+        public string KodePos { get; init; } = string.Empty;
+
+        [StringLength(15)]
+        public string Telepon { get; init; } = string.Empty;
+
+        [StringLength(15)]
+        public string Fax { get; init; } = string.Empty;
+
+        [EmailAddress(ErrorMessage = "Format email tidak valid.")]
+        [StringLength(50)]
+        public string Email { get; init; } = string.Empty;
+
+        [StringLength(50)]
+        public string Website { get; init; } = string.Empty;
+
+        public DateTime? TanggalBerdiri { get; init; }
+
+        [Required(ErrorMessage = "Nomor SK harus diisi.")]
+        [StringLength(50)]
+        public string NomorSK { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Tanggal SK harus diisi.")]
+        public DateTime? TanggalSK { get; init; }
+    }
+}
+
+
+--- END OF FILE DTOs/Institusi/Request/CreateInstitusiRequest.cs ---
+
+
+--- START OF FILE DTOs/Institusi/Request/GetAllInstitusiRequest.cs ---
+
+using System.ComponentModel.DataAnnotations;
+
+namespace astratech_apps_backend.DTOs.Institusi.Request
+{
+    public record GetAllInstitusiRequest
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "Nomor halaman minimal 1.")]
+        public int PageNumber { get; init; } = 1;
+
+        [Range(1, 100, ErrorMessage = "Ukuran data per halaman antara 1 hingga 100.")]
+        public int PageSize { get; init; } = 10;
+
+        public string SearchKeyword { get; init; } = string.Empty;
+        public string Status { get; init; } = string.Empty;
+
+        [Required(ErrorMessage = "Jenis urut harus diisi.")]
+        public string Urut { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Institusi/Request/GetAllInstitusiRequest.cs ---
+
+
+--- START OF FILE DTOs/Institusi/Request/UpdateInstitusiRequest.cs ---
+
+using System.ComponentModel.DataAnnotations;
+
+namespace astratech_apps_backend.DTOs.Institusi.Request
+{
+    public record UpdateInstitusiRequest : CreateInstitusiRequest
+    {
+        [Required(ErrorMessage = "ID institusi harus diisi.")]
+        [Range(1, short.MaxValue, ErrorMessage = "ID institusi tidak valid.")]
+        public required short Id { get; init; }
+    }
+}
+
+
+--- END OF FILE DTOs/Institusi/Request/UpdateInstitusiRequest.cs ---
+
+
+--- START OF FILE DTOs/Institusi/Response/GetAllInstitusiResponse.cs ---
+
+namespace astratech_apps_backend.DTOs.Institusi.Response
+{
+    public record GetAllInstitusiResponse
+    {
+        public List<Institusi> Data { get; init; } = [];
+        public int TotalData { get; init; } = 0;
+        public int TotalHalaman { get; init; } = 0;
+    }
+}
+
+
+--- END OF FILE DTOs/Institusi/Response/GetAllInstitusiResponse.cs ---
+
+
+--- START OF FILE DTOs/Institusi/Institusi.cs ---
+
+namespace astratech_apps_backend.DTOs.Institusi
+{
+    public record Institusi
+    {
+        public short Id { get; init; }
+        public long RowNumber { get; init; } = 0;
+        public string NamaInstitusi { get; init; } = string.Empty;
+        public string NamaDirektur { get; init; } = string.Empty;
+        public string NamaWadir1 { get; init; } = string.Empty;
+        public string NamaWadir2 { get; init; } = string.Empty;
+        public string NamaWadir3 { get; init; } = string.Empty;
+        public string NamaWadir4 { get; init; } = string.Empty;
+        public string Alamat { get; init; } = string.Empty;
+        public string KodePos { get; init; } = string.Empty;
+        public string Telepon { get; init; } = string.Empty;
+        public string Fax { get; init; } = string.Empty;
+        public string Email { get; init; } = string.Empty;
+        public string Website { get; init; } = string.Empty;
+        public DateTime TanggalBerdiri { get; init; }
+        public string NomorSK { get; init; } = string.Empty;
+        public DateTime TanggalSK { get; init; }
+        public string Status { get; init; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE DTOs/Institusi/Institusi.cs ---
+
+
+--- START OF FILE Helpers/DatabaseConfig.cs ---
+
+namespace astratech_apps_backend.Helpers
+{
+    public class DatabaseConfig
+    {
+        public string ConnectionStringSSO { get; set; } = string.Empty;
+        public string ConnectionStringSIA { get; set; } = string.Empty;
+    }
+}
+
+
+--- END OF FILE Helpers/DatabaseConfig.cs ---
+
+
+--- START OF FILE Helpers/FileSignatureValidator.cs ---
+
+using System.Text;
+
+namespace astratech_apps_backend.Helpers
+{
+    public static class FileSignatureValidator
+    {
+        private static readonly Dictionary<string, List<byte[]>> _fileSignatures = new(StringComparer.OrdinalIgnoreCase)
+        {
+            { ".jpg", [[0xFF, 0xD8, 0xFF]] },
+            { ".jpeg", [[0xFF, 0xD8, 0xFF]] },
+            { ".png", [[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]] },
+            { ".pdf", [[0x25, 0x50, 0x44, 0x46]] },
+            { ".zip", [[0x50, 0x4B, 0x03, 0x04], [0x50, 0x4B, 0x4C, 0x49], [0x50, 0x4B, 0x05, 0x06]] },
+            { ".docx", [[0x50, 0x4B, 0x03, 0x04]] },
+            { ".xlsx", [[0x50, 0x4B, 0x03, 0x04]] },
+            { ".pptx", [[0x50, 0x4B, 0x03, 0x04]] }
+        };
+
+        public static bool IsValidFileSignature(Stream stream, string expectedExtension)
+        {
+            if (stream == null || stream.Length == 0) return false;
+
+            long originalPosition = stream.Position;
+            stream.Position = 0;
+
+            try
+            {
+                if (expectedExtension.Equals(".txt", StringComparison.OrdinalIgnoreCase) ||
+                    expectedExtension.Equals(".csv", StringComparison.OrdinalIgnoreCase))
+                {
+                    return IsTextFile(stream);
+                }
+
+                using var reader = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
+                byte[] headerBytes = reader.ReadBytes(8);
+
+                if (expectedExtension.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    return IsMp4File(headerBytes);
+                }
+
+                if (_fileSignatures.TryGetValue(expectedExtension, out var signatures))
+                {
+                    return signatures.Any(signature => headerBytes.Take(signature.Length).SequenceEqual(signature));
+                }
+
+                return false;
+            }
+            finally
+            {
+                stream.Position = originalPosition;
+            }
+        }
+
+        private static bool IsTextFile(Stream stream)
+        {
+            int sampleSize = (int)Math.Min(stream.Length, 512);
+            byte[] buffer = new byte[sampleSize];
+            _ = stream.Read(buffer, 0, sampleSize);
+
+            return !buffer.Contains((byte)0x00);
+        }
+
+        private static bool IsMp4File(byte[] headerBytes)
+        {
+            if (headerBytes.Length < 8) return false;
+
+            return headerBytes[4] == 0x66 && headerBytes[5] == 0x74 && headerBytes[6] == 0x79 && headerBytes[7] == 0x70;
+        }
+    }
+}
+
+
+--- END OF FILE Helpers/FileSignatureValidator.cs ---
+
+
+--- START OF FILE Helpers/HasPermissionHandler.cs ---
+
+using astratech_apps_backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+
+namespace astratech_apps_backend.Helpers
+{
+    public class HasPermissionHandler(IUserService userService) : AuthorizationHandler<HasPermissionRequirement>
+    {
+        private readonly IUserService _userService = userService;
+
+        protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, HasPermissionRequirement requirement)
+        {
+            var endpoint = context.Resource as Endpoint ?? (context.Resource as HttpContext)?.GetEndpoint();
+
+            if (endpoint == null)
+            {
+                context.Fail();
+                return;
+            }
+
+            var permissionAttribute = endpoint.Metadata.GetMetadata<RequiresPermissionAttribute>();
+
+            if (permissionAttribute == null)
+            {
+                return;
+            }
+
+            var roleId = context.User.FindFirstValue("idrole");
+            var appId = context.User.FindFirstValue("idapp");
+            var username = context.User.FindFirstValue("namaakun");
+
+            if (string.IsNullOrEmpty(roleId) || string.IsNullOrEmpty(appId) || string.IsNullOrEmpty(username))
+            {
+                context.Fail();
+                return;
+            }
+
+            bool hasAccess = false;
+
+            foreach (var permission in permissionAttribute.Permissions)
+            {
+                bool hasPermission = await _userService.HasPermissionAsync(username, appId, roleId, permission);
+                if (hasPermission)
+                {
+                    hasAccess = true;
+                    break;
+                }
+            }
+
+            if (hasAccess)
+            {
+                context.Succeed(requirement);
+            }
+            else
+            {
+                context.Fail();
+            }
+        }
+    }
+}
+
+
+--- END OF FILE Helpers/HasPermissionHandler.cs ---
+
+
+--- START OF FILE Helpers/HasPermissionRequirement.cs ---
+
+using Microsoft.AspNetCore.Authorization;
+
+namespace astratech_apps_backend.Helpers
+{
+    public class HasPermissionRequirement : IAuthorizationRequirement
+    { }
+}
+
+
+--- END OF FILE Helpers/HasPermissionRequirement.cs ---
+
+
+--- START OF FILE Helpers/JwtHelper.cs ---
+
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+
+namespace astratech_apps_backend.Helpers
+{
+    public static class JwtHelper
+    {
+        public static string GenerateToken(string key, string issuer, string audience, TimeSpan expires, IEnumerable<Claim> claims)
+        {
+            var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
+            var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
+            var token = new JwtSecurityToken(issuer, audience, claims, expires: DateTime.UtcNow.Add(expires), signingCredentials: credentials);
+            return new JwtSecurityTokenHandler().WriteToken(token);
+        }
+    }
+}
+
+
+--- END OF FILE Helpers/JwtHelper.cs ---
+
+
+--- START OF FILE Helpers/RequiresPermissionAttribute.cs ---
+
+using Microsoft.AspNetCore.Authorization;
+
+namespace astratech_apps_backend.Helpers
+{
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
+    public class RequiresPermissionAttribute : AuthorizeAttribute
+    {
+        public string[] Permissions { get; }
+
+        public RequiresPermissionAttribute(params string[] permissions)
+        {
+            Permissions = permissions;
+            Policy = "HasPermission";
+        }
+    }
+}
+
+
+--- END OF FILE Helpers/RequiresPermissionAttribute.cs ---
+
+
+--- START OF FILE Repositories/Implementations/InstitusiRepository.cs ---
+
+using astratech_apps_backend.DTOs.Institusi;
+using astratech_apps_backend.DTOs.Institusi.Request;
+using astratech_apps_backend.Helpers;
+using astratech_apps_backend.Repositories.Interfaces;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using System.Data;
+
+namespace astratech_apps_backend.Repositories.Implementations
+{
+    public class InstitusiRepository(DatabaseConfig dbConfig, ILogger<InstitusiRepository> logger) : IInstitusiRepository
+    {
+        private readonly string _conn = dbConfig.ConnectionStringSIA;
+        private readonly ILogger<InstitusiRepository> _logger = logger;
+
+        public async Task<int> CreateAsync(CreateInstitusiRequest dto, string username)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new DynamicParameters(dto);
+                parameters.Add("@CreatedBy", username);
+                var newId = await conn.ExecuteScalarAsync<int>("INS_MST_Create", parameters, commandType: CommandType.StoredProcedure);
+
+                return newId;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal menambahkan institusi baru. | [{Username}]", username);
+                return 0;
+            }
+        }
+
+        public async Task<(IEnumerable<Institusi>, int totalData)> GetAllAsync(GetAllInstitusiRequest dto, string username)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    Keyword = dto.SearchKeyword,
+                    dto.Status,
+                    dto.Urut,
+                    Halaman = dto.PageNumber,
+                    Limit = dto.PageSize
+                };
+                var result = await conn.QueryAsync<dynamic>("INS_MST_GetData", parameters, commandType: CommandType.StoredProcedure);
+
+                var list = new List<Institusi>();
+                int totalData = 0;
+
+                if (result.Any())
+                {
+                    totalData = (int)result.First().Count;
+
+                    list = [.. result.Select(row => new Institusi
+                    {
+                        Id = (short)row.ins_id,
+                        RowNumber = (long)row.rownum,
+                        NamaInstitusi = (string)row.ins_nama,
+                        NamaDirektur = (string)row.ins_direktur,
+                        TanggalSK = (DateTime)row.ins_tgl_sk,
+                        NomorSK = (string)row.ins_no_sk,
+                        Status = (string)row.ins_status
+                    })];
+                }
+
+                return (list, totalData);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan data institusi. | [{Username}]", username);
+                return ([], 0);
+            }
+        }
+
+        public async Task<Institusi?> GetByIdAsync(short id, string username)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var row = await conn.QueryFirstOrDefaultAsync<dynamic>("INS_MST_Detail", new { Id = id }, commandType: CommandType.StoredProcedure);
+                if (row == null) return null;
+
+                return new Institusi
+                {
+                    NamaInstitusi = (string)row.ins_nama,
+                    NamaDirektur = (string)row.ins_direktur,
+                    NamaWadir1 = (string)row.ins_wadir1,
+                    NamaWadir2 = (string)row.ins_wadir2,
+                    NamaWadir3 = (string)row.ins_wadir3,
+                    NamaWadir4 = (string)row.ins_wadir4,
+                    Alamat = (string)row.ins_alamat,
+                    KodePos = (string)row.ins_kodepos,
+                    Telepon = (string)row.ins_telepon,
+                    Fax = (string)row.ins_fax,
+                    Email = (string)row.ins_email,
+                    Website = (string)row.ins_website,
+                    TanggalBerdiri = (DateTime)row.ins_tgl_berdiri,
+                    NomorSK = (string)row.ins_no_sk,
+                    TanggalSK = (DateTime)row.ins_tgl_sk,
+                    Status = (string)row.ins_status
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan data institusi. | [{Username}]", username);
+                return null;
+            }
+        }
+
+        public async Task<bool> SetStatusAsync(short id, string username)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    Id = id,
+                    UpdatedBy = username
+                };
+                await conn.ExecuteAsync("INS_MST_SetStatus", parameters, commandType: CommandType.StoredProcedure);
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal menyimpan data institusi. | [{Username}]", username);
+                return false;
+            }
+        }
+
+        public async Task<bool> UpdateAsync(UpdateInstitusiRequest dto, string username)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new DynamicParameters(dto);
+                parameters.Add("@UpdatedBy", username);
+                await conn.ExecuteAsync("INS_MST_Edit", parameters, commandType: CommandType.StoredProcedure);
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal menyimpan data institusi. | [{Username}]", username);
+                return false;
+            }
+        }
+    }
+}
+
+
+--- END OF FILE Repositories/Implementations/InstitusiRepository.cs ---
+
+
+--- START OF FILE Repositories/Interfaces/IInstitusiRepository.cs ---
+
+using astratech_apps_backend.DTOs.Institusi;
+using astratech_apps_backend.DTOs.Institusi.Request;
+
+namespace astratech_apps_backend.Repositories.Interfaces
+{
+    public interface IInstitusiRepository
+    {
+        Task<(IEnumerable<Institusi>, int totalData)> GetAllAsync(GetAllInstitusiRequest dto, string username);
+        Task<Institusi?> GetByIdAsync(short id, string username);
+        Task<int> CreateAsync(CreateInstitusiRequest dto, string username);
+        Task<bool> UpdateAsync(UpdateInstitusiRequest dto, string username);
+        Task<bool> SetStatusAsync(short id, string username);
+    }
+}
+
+
+--- END OF FILE Repositories/Interfaces/IInstitusiRepository.cs ---
+
+
+--- START OF FILE Services/Implementations/AuthService.cs ---
+
+using astratech_apps_backend.DTOs.Auth.Request;
+using astratech_apps_backend.DTOs.Auth.Response;
+using astratech_apps_backend.Helpers;
+using astratech_apps_backend.Services.Interfaces;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+
+namespace astratech_apps_backend.Services.Implementations
+{
+    public class AuthService(IConfiguration config, ILdapService ldapService, IUserService userService, ILogger<AuthService> logger) : IAuthService
+    {
+        private readonly IConfiguration _config = config;
+        private readonly ILdapService _ldapService = ldapService;
+        private readonly IUserService _userService = userService;
+        private readonly ILogger<AuthService> _logger = logger;
+
+        public async Task<LoginResponse?> AuthenticateAsync(LoginRequest dto, string currentIssuer)
+        {
+            try
+            {
+                bool isLdapBypass = _config["Key:LDAPIsBypass"] == "1";
+
+                if (isLdapBypass)
+                {
+                    _logger.LogWarning("LDAP Bypass AKTIF. Validasi kredensial dilewati untuk user: {Username}.", dto.Username);
+                }
+                else
+                {
+                    var (IsLDAPSuccess, ErrorLDAPMessage) = await _ldapService.AuthenticateAsync(dto.Username, dto.Password);
+                    if (!IsLDAPSuccess) return new LoginResponse { ErrorMessage = ErrorLDAPMessage! };
+                }
+
+                var (IsUserSuccess, ListAplikasi, ErrorUserMessage) = await _userService.AuthenticateAsync(dto.Username, dto.JenisAplikasi);
+                if (!IsUserSuccess) return new LoginResponse { ErrorMessage = ErrorUserMessage! };
+
+                var allowedIssuers = _config.GetSection("Key:jwtIssuer").Get<List<string>>() ?? [];
+                if (!allowedIssuers.Contains(currentIssuer))
+                {
+                    return new LoginResponse { ErrorMessage = "Domain tidak diizinkan." };
+                }
+
+                var claims = new List<Claim>
+                {
+                    new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                    new("namaakun", dto.Username)
+                };
+
+                var (token, expiresAt) = GenerateJwtToken(claims, currentIssuer);
+                var nama = isLdapBypass ? dto.Username : await _ldapService.GetDisplayNameAsync(dto.Username) ?? dto.Username;
+
+                return new LoginResponse
+                {
+                    Token = token,
+                    Nama = nama,
+                    ListAplikasi = ListAplikasi,
+                    ExpiresAt = expiresAt
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Terjadi kesalahan pada proses autentikasi. | [{Username}]", dto.Username);
+                return null;
+            }
+        }
+
+        public async Task<PermissionResponse?> GetPermissionAsync(PermissionRequest dto, string currentIssuer)
+        {
+            try
+            {
+                var (IsSuccess, ListPermission, ErrorMessage) = await _userService.GetPermissionAsync(dto.Username, dto.AppId, dto.RoleId);
+                if (!IsSuccess) return new PermissionResponse { ErrorMessage = ErrorMessage! };
+
+                var allowedIssuers = _config.GetSection("Key:jwtIssuer").Get<List<string>>() ?? [];
+                if (!allowedIssuers.Contains(currentIssuer))
+                {
+                    return new PermissionResponse { ErrorMessage = "Domain tidak diizinkan." };
+                }
+
+                var claims = new List<Claim>
+                {
+                    new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                    new("namaakun", dto.Username),
+                    new("idrole", dto.RoleId),
+                    new("idapp", dto.AppId)
+                };
+
+                var (token, expiresAt) = GenerateJwtToken(claims, currentIssuer);
+
+                return new PermissionResponse
+                {
+                    Token = token,
+                    ListPermission = ListPermission,
+                    ExpiresAt = expiresAt
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan daftar hak akses. | [{Username}]", dto.Username);
+                return null;
+            }
+        }
+
+        public async Task<MenuResponse?> GetMenuAsync(PermissionRequest dto)
+        {
+            try
+            {
+                var (IsSuccess, ListMenu, ErrorMessage) = await _userService.GetListMenuAsync(dto.Username, dto.AppId, dto.RoleId);
+                if (!IsSuccess) return new MenuResponse { ErrorMessage = ErrorMessage! };
+
+                return new MenuResponse { ListMenu = ListMenu };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan daftar menu. | [{Username}]", dto.Username);
+                return null;
+            }
+        }
+
+        private (string Token, DateTime ExpiresAt) GenerateJwtToken(IEnumerable<Claim> claims, string issuer)
+        {
+            var key = Environment.GetEnvironmentVariable("DECRYPT_KEY_JWT")!;
+            var audience = _config["Key:jwtAudience"]!;
+            var minutes = int.Parse(_config["Key:jwtLifeTime"] ?? "480");
+            var expiresAt = DateTime.UtcNow.AddMinutes(minutes);
+            var token = JwtHelper.GenerateToken(key, issuer, audience, TimeSpan.FromMinutes(minutes), claims);
+
+            return (token, expiresAt);
+        }
+    }
+}
+
+
+--- END OF FILE Services/Implementations/AuthService.cs ---
+
+
+--- START OF FILE Services/Implementations/LDAPService.cs ---
+
+using astratech_apps_backend.Services.Interfaces;
+using System.DirectoryServices.Protocols;
+using System.Net;
+using System.Text;
+
+namespace astratech_apps_backend.Services.Implementations
+{
+    public class LdapService(IConfiguration configuration, ILogger<LdapService> logger) : ILdapService
+    {
+        private readonly string _ldapServer = configuration["Key:LDAPServer"]!;
+        private readonly string _ldapDN = configuration["Key:LDAPDN"]!;
+        private readonly ILogger<LdapService> _logger = logger;
+
+        public async Task<(bool IsSuccess, string? ErrorMessage)> AuthenticateAsync(string username, string password)
+        {
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    using var connection = new LdapConnection(_ldapServer);
+                    connection.AuthType = AuthType.Basic;
+                    connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
+                    connection.Bind(new NetworkCredential($"polman\\{username}", password));
+                    return (true, "");
+                }
+                catch (LdapException ex)
+                {
+                    if (ex.ErrorCode == 49) return (false, "Username atau password tidak valid.");
+
+                    _logger.LogError(ex, "Koneksi ke server LDAP gagal. | [{Username}]", username);
+                    return (false, "Koneksi ke server LDAP gagal.");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Terjadi kesalahan pada proses autentikasi. | [{Username}]", username);
+                    return (false, "Terjadi kesalahan pada proses autentikasi.");
+                }
+            });
+        }
+
+        private async Task<string?> GetAttributeAsync(string samAccountName, string attributeName)
+        {
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    using var connection = new LdapConnection(_ldapServer);
+                    connection.AuthType = AuthType.Basic;
+                    connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
+                    connection.Bind(new NetworkCredential($"polman\\{configuration["Key:LDAPSSOManagerUsername"]!}", configuration["Key:LDAPSSOManagerPassword"]!));
+
+                    string filter = $"(sAMAccountName={samAccountName})";
+
+                    var searchRequest = new SearchRequest(
+                        _ldapDN,
+                        filter,
+                        SearchScope.Subtree,
+                        attributeName
+                    )
+                    { SizeLimit = 1 };
+
+                    var searchResponse = (SearchResponse)connection.SendRequest(searchRequest);
+
+                    if (searchResponse.Entries.Count > 0)
+                    {
+                        var entry = searchResponse.Entries[0];
+                        if (entry.Attributes.Contains(attributeName))
+                        {
+                            var attribute = entry.Attributes[attributeName];
+                            return Encoding.UTF8.GetString((byte[])attribute.GetValues(typeof(byte[]))[0]);
+                        }
+                    }
+                    return null;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Gagal mendapatkan atribut {AttributeName}. | [{Username}]", attributeName, samAccountName);
+                    return samAccountName;
+                }
+            });
+        }
+
+        public Task<string?> GetUsernameAsync(string samAccountName)
+        {
+            return GetAttributeAsync(samAccountName, "sAMAccountName");
+        }
+
+        public Task<string?> GetMailAsync(string samAccountName)
+        {
+            return GetAttributeAsync(samAccountName, "mail");
+        }
+
+        public Task<string?> GetDisplayNameAsync(string samAccountName)
+        {
+            return GetAttributeAsync(samAccountName, "displayName");
+        }
+    }
+}
+
+
+--- END OF FILE Services/Implementations/LDAPService.cs ---
+
+
+--- START OF FILE Services/Implementations/UserService.cs ---
+
+using astratech_apps_backend.DTOs.Auth;
+using astratech_apps_backend.Helpers;
+using astratech_apps_backend.Services.Interfaces;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using System.Data;
+
+namespace astratech_apps_backend.Services.Implementations
+{
+    public class UserService(DatabaseConfig dbConfig, ILogger<UserService> logger) : IUserService
+    {
+        private readonly string _conn = dbConfig.ConnectionStringSSO;
+        private readonly ILogger<UserService> _logger = logger;
+
+        public async Task<(bool IsSuccess, List<Aplikasi> ListAplikasi, string? ErrorMessage)> AuthenticateAsync(string username, string jenisAplikasi)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    Username = username,
+                    JenisAplikasi = jenisAplikasi
+                };
+                var result = await conn.QueryAsync<dynamic>("ATH_TRX_GetAppByUsername", parameters, commandType: CommandType.StoredProcedure);
+
+                if (!result.Any())
+                {
+                    return (false, [], "Username atau password tidak valid.");
+                }
+
+                var list = result.Select(row => new Aplikasi
+                {
+                    NamaAplikasi = (string)row.app_deskripsi,
+                    NamaRole = (string)row.rol_deskripsi,
+                    Root = (string)row.app_tautan,
+                    AppId = (string)row.app_id,
+                    RoleId = (string)row.rol_id,
+                    AppIcon = (string)row.app_icon
+                }).ToList();
+
+                return (true, list, null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan daftar aplikasi. | [{Username}]", username);
+                return (false, [], "Gagal mendapatkan daftar aplikasi.");
+            }
+        }
+
+        public async Task<(bool IsSuccess, List<Menu> ListMenu, string? ErrorMessage)> GetListMenuAsync(string username, string aplikasi, string role)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    Username = username,
+                    Aplikasi = aplikasi,
+                    Role = role
+                };
+                var result = await conn.QueryAsync<dynamic>("ATH_TRX_GetMenuByUsername", parameters, commandType: CommandType.StoredProcedure);
+
+                var list = result.Select(row => new Menu
+                {
+                    Id = (int)row.men_id,
+                    ParentId = (int)row.men_parent_id,
+                    Icon = (string)row.men_icon,
+                    Label = (string)row.men_nama,
+                    Href = (string)row.men_link
+                }).ToList();
+
+                if (list.Count == 0) return (true, list, null);
+
+                var lookup = list.ToLookup(p => p.ParentId);
+                foreach (var menu in list)
+                {
+                    menu.Children = [.. lookup[menu.Id]];
+                }
+
+                return (true, lookup[0].ToList(), null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan daftar menu. | [{Username}]", username);
+                return (false, [], "Gagal mendapatkan daftar menu.");
+            }
+        }
+
+        public async Task<(bool IsSuccess, List<string> ListPermission, string? ErrorMessage)> GetPermissionAsync(string username, string aplikasi, string role)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    Username = username,
+                    Aplikasi = aplikasi,
+                    Role = role
+                };
+                var result = await conn.QueryAsync<string>("ATH_TRX_GetListAkses", parameters, commandType: CommandType.StoredProcedure);
+
+                return (true, result.ToList(), null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan daftar hak akses. | [{Username}]", username);
+                return (false, [], "Gagal mendapatkan daftar hak akses.");
+            }
+        }
+
+        public async Task<bool> HasPermissionAsync(string username, string aplikasi, string role, string permission)
+        {
+            try
+            {
+                await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    Username = username,
+                    Aplikasi = aplikasi,
+                    Role = role,
+                    Permission = permission
+                };
+                var result = await conn.QueryFirstOrDefaultAsync<dynamic>("ATH_TRX_GetAksesByUsername", parameters, commandType: CommandType.StoredProcedure);
+
+                return result != null;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Gagal mendapatkan hak akses. | [{Username}]", username);
+                return false;
+            }
+        }
+    }
+}
+
+
+--- END OF FILE Services/Implementations/UserService.cs ---
+
+
+--- START OF FILE Services/Interfaces/IAuthService.cs ---
+
+using astratech_apps_backend.DTOs.Auth.Request;
+using astratech_apps_backend.DTOs.Auth.Response;
+
+namespace astratech_apps_backend.Services.Interfaces
+{
+    public interface IAuthService
+    {
+        Task<LoginResponse?> AuthenticateAsync(LoginRequest dto, string currentIssuer);
+        Task<PermissionResponse?> GetPermissionAsync(PermissionRequest dto, string currentIssuer);
+        Task<MenuResponse?> GetMenuAsync(PermissionRequest dto);
+    }
+}
+
+
+--- END OF FILE Services/Interfaces/IAuthService.cs ---
+
+
+--- START OF FILE Services/Interfaces/ILDAPService.cs ---
+
+namespace astratech_apps_backend.Services.Interfaces
+{
+    public interface ILdapService
+    {
+        Task<(bool IsSuccess, string? ErrorMessage)> AuthenticateAsync(string username, string password);
+        Task<string?> GetUsernameAsync(string samAccountName);
+        Task<string?> GetMailAsync(string samAccountName);
+        Task<string?> GetDisplayNameAsync(string samAccountName);
+    }
+}
+
+
+--- END OF FILE Services/Interfaces/ILDAPService.cs ---
+
+
+--- START OF FILE Services/Interfaces/IUserService.cs ---
+
+using astratech_apps_backend.DTOs.Auth;
+
+namespace astratech_apps_backend.Services.Interfaces
+{
+    public interface IUserService
+    {
+        Task<(bool IsSuccess, List<Aplikasi> ListAplikasi, string? ErrorMessage)> AuthenticateAsync(string username, string jenisAplikasi);
+        Task<(bool IsSuccess, List<string> ListPermission, string? ErrorMessage)> GetPermissionAsync(string username, string aplikasi, string role);
+        Task<bool> HasPermissionAsync(string username, string aplikasi, string role, string permission);
+        Task<(bool IsSuccess, List<Menu> ListMenu, string? ErrorMessage)> GetListMenuAsync(string username, string aplikasi, string role);
+    }
+}
+
+
+--- END OF FILE Services/Interfaces/IUserService.cs ---
+
+
+--- START OF FILE .gitlab-ci.yml ---
+
+image: mcr.microsoft.com/dotnet/sdk:8.0
+
+variables:
+  SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar"  # Defines the location of the analysis task cache
+  GIT_DEPTH: "0"  # Tells git to fetch all the branches of the project, required by the analysis task
+  DOCKER_DRIVER: overlay2
+  IMAGE_NAME: $CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA
+  LATEST_IMAGE: $CI_REGISTRY_IMAGE:latest
+
+stages:
+  - build-sonar
+  - docker-build-oprasional
+  - deploy-oprasional
+
+build-sonar:
+  stage: build-sonar
+  tags:
+    - gl-runner
+  cache:
+    policy: pull-push
+    key: "sonar-cache-$CI_COMMIT_REF_SLUG"
+    paths:
+      - "${SONAR_USER_HOME}/cache"
+      - sonar-scanner/
+  script:
+    - |
+      if ! dotnet tool list --global | grep dotnet-sonarscanner; then
+        dotnet tool install --global dotnet-sonarscanner
+      else
+        dotnet tool update --global dotnet-sonarscanner
+      fi
+
+      export PATH="$PATH:$HOME/.dotnet/tools"
+
+      dotnet sonarscanner begin \
+        /k:"astradualsystem_astratech-apps-backend_863a7eee-e81d-4fe9-8d77-af33da7e08cc" \
+        /v:"$CI_COMMIT_SHORT_SHA" \
+        /d:sonar.token="$SONAR_TOKEN" \
+        /d:sonar.host.url="$SONAR_HOST_URL" \
+        /d:sonar.exclusions=".gitlab-ci.yml,.gitlab-ci/**/*,*.gitlab-ci.yml,Dockerfile*,*.dockerfile,.dockerignore,docker-compose*.yml"
+
+      dotnet build --no-incremental
+
+      dotnet sonarscanner end /d:sonar.login="$SONAR_TOKEN"
+  allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_BRANCH == 'master'
+    - if: $CI_COMMIT_BRANCH == 'main'
+    - if: $CI_COMMIT_BRANCH == 'develop'
+
+docker-build-oprasional:
+  stage: docker-build-oprasional
+  image:
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
+  tags:
+    - gl-runner
+  script:
+    - echo "{\"auths\":{\"https://index.docker.io/v1/\":{\"username\":\"$DOCKER_USERNAME\",\"password\":\"$DOCKER_PASSWORD\"}}}" > /kaniko/.docker/config.json
+    - /kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/Dockerfile --destination=$DOCKER_USERNAME/backendtemplate:$CI_COMMIT_SHA
+    - /kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/Dockerfile --destination=$DOCKER_USERNAME/backendtemplate:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+deploy-oprasional:
+  stage: deploy-oprasional
+  when: on_success
+  needs: ["docker-build-oprasional"]
+  only: 
+    - main
+  image: curlimages/curl:latest
+  tags:
+    - gl-runner
+  services:
+    - docker:dind
+  script:
+    - curl --user Developer:$JENKINS_PWD $JENKINS_DEPLOY_URL
+
+--- END OF FILE .gitlab-ci.yml ---
+
+
+--- START OF FILE appsettings.json ---
+
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*",
+  "ConnectionStrings": {
+    "DefaultConnectionSSO": "UUXVV9Ld24NlYVDFgyQM2RZzQNmNkidMGFQyU22JyyRjGU5hcXH1zwXljESlc0TQP3ZGW902d2VVpPQmUl7NdiRJ1ZY29Z7QZ3hY9OZVVQhZNXVyydT2FumVTGBh1cTWVBmUVmdf1d0T9n2OWWNjddHEVsMaXtUJYZ21QzUZGREvUMmlAwcY1QQ0dmmkwycCWNE9RmTVEyc1WFF2c1Tlu5amzRgy",
+    "DefaultConnectionSIA": "Ubm2EFuvNZX3FVFyUUWmNVfmOdGHFggydZHmFY73cMDzVQudYTGUd59YXm21Rf0bdX2FlBhdVmTQQjmdZmTUkl5RY2WlylPUj34QEhYZT1BNsyQQmGRNu9cZWWVZplRN2TNAJ2cN2VRy7LcCmtVhhZOlX9VuycdkWlUn1ZY2jJZ92cMXTBQ12X23VgwzMcTmRNz6UdG2FV0yTa0GVJ0wUMXWkEs1VZiW1Qyy"
+  },
+  "Key": {
+    "rootFrontend": "http://localhost:3000",
+
+    "LDAPServer": "yourLDAPServer",
+    "LDAPDN": "yourLDAPDomainName",
+    "LDAPSSOManagerUsername": "yourLDAPUsername",
+    "LDAPSSOManagerPassword": "yourLDAPPassword",
+    "LDAPIsBypass": "1",
+
+    "emailSender": "yourEmailSender",
+    "emailSMTPServer": "yourEmailSMTP",
+    "emailPort": "yourEmailPort",
+    "emailUsername": "yourEmailUsername",
+    "emailPassword": "yourEmailPassword",
+
+    "isCanSend": "0",
+    "corsAllowFrom": [
+      "http://localhost:3000"
+    ],
+
+    "jwtIssuer": [
+      "http://localhost:5234"
+    ],
+    "jwtAudience": "http://localhost:3000",
+    "jwtLifeTime": "480"
+  },
+  "UploadSettings": {
+    "storagePath": "Files\\SIA",
+    "maxSizeMBImage": 5,
+    "maxSizeMBVideo": 100,
+    "maxSizeMBArchive": 10,
+    "maxSizeMBDocument": 5
+  }
+}
+
+--- END OF FILE appsettings.json ---
+
+
+--- START OF FILE astratech-apps-backend.csproj ---
+
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>astratech_apps_backend</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AutoMapper.Extensions.Microsoft.DependencyInjection" Version="12.0.0" />
+    <PackageReference Include="Dapper" Version="2.1.72" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.25" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.4" />
+    <PackageReference Include="Serilog" Version="4.3.1" />
+    <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageReference Include="Serilog.Sinks.MSSqlServer" Version="9.0.3" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6" />
+    <PackageReference Include="System.DirectoryServices.Protocols" Version="9.0.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="PolmanAstraLibrary">
+      <HintPath>Libs\PolmanAstraLibrary.dll</HintPath>
+      <Private>True</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="DTOs\Absensi\Response\" />
+    <Folder Include="DTOs\Absensi\Request\" />
+    <Folder Include="DTOs\Akademik\Response\" />
+    <Folder Include="DTOs\Akademik\Request\" />
+    <Folder Include="DTOs\Mahasiswa\Response\" />
+    <Folder Include="DTOs\Mahasiswa\Request\" />
+  </ItemGroup>
+
+</Project>
+
+
+--- END OF FILE astratech-apps-backend.csproj ---
+
+
+--- START OF FILE astratech-apps-backend.sln ---
+
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.36518.9 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "astratech-apps-backend", "astratech-apps-backend.csproj", "{C6BC89D8-D10C-4F57-9E15-CB699179F7ED}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{C6BC89D8-D10C-4F57-9E15-CB699179F7ED}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C6BC89D8-D10C-4F57-9E15-CB699179F7ED}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C6BC89D8-D10C-4F57-9E15-CB699179F7ED}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C6BC89D8-D10C-4F57-9E15-CB699179F7ED}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {0E89960B-1FAA-4128-B538-9A4624906B38}
+	EndGlobalSection
+EndGlobal
+
+
+--- END OF FILE astratech-apps-backend.sln ---
+
+
+--- START OF FILE Program.cs ---
+
+using astratech_apps_backend.Helpers;
+using astratech_apps_backend.Repositories.Implementations;
+using astratech_apps_backend.Repositories.Interfaces;
+using astratech_apps_backend.Services.Implementations;
+using astratech_apps_backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
+using Serilog;
+using Serilog.Sinks.MSSqlServer;
+using System.Text;
+
+namespace astratech_apps_backend
+{
+    public static class Program
+    {
+        public static void Main(string[] args)
+        {
+            var builder = WebApplication.CreateBuilder(args);
+
+            builder.WebHost.ConfigureKestrel(options =>
+            {
+                options.Limits.MaxRequestBodySize = 104857600;
+            });
+            builder.Services.Configure<FormOptions>(options =>
+            {
+                options.MultipartBodyLengthLimit = 104857600;
+            });
+
+            var configuration = builder.Configuration;
+
+            var corsOrigin = configuration.GetSection("Key:corsAllowFrom").Get<string[]>();
+            if (corsOrigin == null || corsOrigin.Length == 0)
+                throw new InvalidOperationException("Konfigurasi CORS 'Key:corsAllowFrom' tidak ditemukan atau kosong.");
+
+            var jwtKey = Environment.GetEnvironmentVariable("DECRYPT_KEY_JWT");
+            if (string.IsNullOrEmpty(jwtKey))
+                throw new InvalidOperationException("Environment variable 'DECRYPT_KEY_JWT' tidak ditemukan atau kosong.");
+
+            var issuer = configuration.GetSection("Key:jwtIssuer").Get<string[]>();
+            if (issuer == null || issuer.Length == 0)
+                throw new InvalidOperationException("Konfigurasi JWT 'Key:jwtIssuer' tidak ditemukan atau kosong.");
+
+            var audience = configuration["Key:jwtAudience"];
+            if (string.IsNullOrEmpty(audience))
+                throw new InvalidOperationException("Konfigurasi JWT 'Key:jwtAudience' tidak ditemukan atau kosong.");
+
+            var encryptedConnSSO = configuration.GetConnectionString("DefaultConnectionSSO");
+            var encryptedConnSIA = configuration.GetConnectionString("DefaultConnectionSIA");
+            var decryptKeyConn = Environment.GetEnvironmentVariable("DECRYPT_KEY_CONNECTION_STRING");
+
+            if (string.IsNullOrEmpty(encryptedConnSSO) || string.IsNullOrEmpty(encryptedConnSIA) || string.IsNullOrEmpty(decryptKeyConn))
+                throw new InvalidOperationException("Environment variable 'DECRYPT_KEY_CONNECTION_STRING' atau konfigurasi ConnectionString tidak ditemukan atau kosong.");
+
+            var decryptedConnSSO = PolmanAstraLibrary.PolmanAstraLibrary.Decrypt(encryptedConnSSO, decryptKeyConn);
+            var decryptedConnSIA = PolmanAstraLibrary.PolmanAstraLibrary.Decrypt(encryptedConnSIA, decryptKeyConn);
+
+            builder.Services.AddSingleton(new DatabaseConfig { ConnectionStringSSO = decryptedConnSSO, ConnectionStringSIA = decryptedConnSIA });
+            builder.Services.AddControllers();
+            builder.Services.AddEndpointsApiExplorer();
+            builder.Services.AddSwaggerGen(options =>
+            {
+                options.SwaggerDoc("v1", new OpenApiInfo { Title = "ASTRATECH API", Version = "v1" });
+                options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                {
+                    In = ParameterLocation.Header,
+                    Description = "Masukkan token JWT:",
+                    Name = "Authorization",
+                    Type = SecuritySchemeType.Http,
+                    BearerFormat = "JWT",
+                    Scheme = "bearer"
+                });
+                options.AddSecurityRequirement(new OpenApiSecurityRequirement
+                {
+                    {
+                        new OpenApiSecurityScheme
+                        {
+                            Reference = new OpenApiReference
+                            {
+                                Type = ReferenceType.SecurityScheme,
+                                Id = "Bearer"
+                            }
+                        },
+                        Array.Empty<string>()
+                    }
+                });
+            });
+            builder.Services.AddAutoMapper(typeof(Program));
+            builder.Services.AddHttpContextAccessor();
+
+            builder.Services.AddScoped<ILdapService, LdapService>();
+            builder.Services.AddScoped<IAuthService, AuthService>();
+            builder.Services.AddScoped<IUserService, UserService>();
+            builder.Services.AddScoped<IAuthorizationHandler, HasPermissionHandler>();
+
+            builder.Services.AddScoped<IInstitusiRepository, InstitusiRepository>();
+
+            builder.Services.AddAuthorizationBuilder()
+                .AddPolicy("HasPermission", policy =>
+                {
+                    policy.AddRequirements(new HasPermissionRequirement());
+                });
+
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("AllowSpecificOrigin",
+                    builderCors =>
+                    {
+                        builderCors.WithOrigins(corsOrigin!)
+                               .AllowAnyHeader()
+                               .AllowAnyMethod();
+                    });
+            });
+
+            builder.Services.AddAuthentication(options =>
+            {
+                options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+                options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+            })
+            .AddJwtBearer(options =>
+            {
+                options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+                options.SaveToken = true;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidateAudience = true,
+                    ValidateLifetime = true,
+                    ValidateIssuerSigningKey = true,
+                    ValidIssuers = issuer,
+                    ValidAudience = audience,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey!))
+                };
+            });
+
+            builder.Services.Configure<ApiBehaviorOptions>(options =>
+            {
+                options.InvalidModelStateResponseFactory = context =>
+                {
+                    var errors = context.ModelState.Where(ms => ms.Value?.Errors.Count > 0).Select(ms => ms.Value?.Errors.Select(e => e.ErrorMessage));
+                    var result = new BadRequestObjectResult(new
+                    {
+                        message = "Bentuk payload yang dikirimkan tidak valid.",
+                        errors
+                    });
+                    return result;
+                };
+            });
+
+            Log.Logger = new LoggerConfiguration().WriteTo.MSSqlServer(connectionString: decryptedConnSIA, sinkOptions: new MSSqlServerSinkOptions
+            {
+                TableName = "TRX_ErrorLog",
+                AutoCreateSqlTable = true
+            }).MinimumLevel.Warning().CreateLogger();
+
+            builder.Host.UseSerilog();
+
+            var app = builder.Build();
+
+            if (app.Environment.IsDevelopment())
+            {
+                app.UseSwagger();
+                app.UseSwaggerUI();
+            }
+            else
+            {
+                app.UseHttpsRedirection();
+            }
+            app.UseCors("AllowSpecificOrigin");
+            app.UseAuthentication();
+            app.UseAuthorization();
+            app.MapControllers();
+            app.Run();
+        }
+    }
+}
+
+
+--- END OF FILE Program.cs ---
+

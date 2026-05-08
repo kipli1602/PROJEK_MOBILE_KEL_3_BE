@@ -1,0 +1,60 @@
+﻿===========================================
+FOLDER STRUCTURE - astratech-apps-backend
+Root: C:\Users\TUF\Desktop\PERKULIAHAN\SEMESTER 4\MOBILE\PROJEK ORTU BARU\astratech-apps-backend
+Generated: 2026-04-22 13:31:26
+===========================================
+
+C:\Users\TUF\Desktop\PERKULIAHAN\SEMESTER 4\MOBILE\PROJEK ORTU BARU\astratech-apps-backend/
+|-- [DIR] Repositories
+|   |-- [DIR] Interfaces
+|   |   +-- [FILE] IInstitusiRepository.cs (0.61 KB)
+|   +-- [DIR] Implementations
+|       +-- [FILE] InstitusiRepository.cs (5.85 KB)
+|-- [DIR] Services
+|   |-- [DIR] Interfaces
+|   |   |-- [FILE] IUserService.cs (0.68 KB)
+|   |   |-- [FILE] ILDAPService.cs (0.4 KB)
+|   |   +-- [FILE] IAuthService.cs (0.46 KB)
+|   +-- [DIR] Implementations
+|       |-- [FILE] UserService.cs (5.26 KB)
+|       |-- [FILE] LDAPService.cs (4.07 KB)
+|       +-- [FILE] AuthService.cs (5.53 KB)
+|-- [DIR] Helpers
+|   |-- [FILE] HasPermissionRequirement.cs (0.17 KB)
+|   |-- [FILE] JwtHelper.cs (0.77 KB)
+|   |-- [FILE] RequiresPermissionAttribute.cs (0.5 KB)
+|   |-- [FILE] DatabaseConfig.cs (0.24 KB)
+|   |-- [FILE] FileSignatureValidator.cs (2.58 KB)
+|   +-- [FILE] HasPermissionHandler.cs (1.92 KB)
+|-- [DIR] Controllers
+|   |-- [FILE] SiaMobileController.cs (0.1 KB)
+|   |-- [FILE] UploadController.cs (4.67 KB)
+|   |-- [FILE] AuthController.cs (2.25 KB)
+|   +-- [FILE] InstitusiController.cs (3.48 KB)
+|-- [DIR] DTOs
+|   |-- [DIR] Institusi
+|   |   |-- [DIR] Response
+|   |   |   +-- [FILE] GetAllInstitusiResponse.cs (0.28 KB)
+|   |   |-- [DIR] Request
+|   |   |   |-- [FILE] UpdateInstitusiRequest.cs (0.38 KB)
+|   |   |   |-- [FILE] GetAllInstitusiRequest.cs (0.68 KB)
+|   |   |   +-- [FILE] CreateInstitusiRequest.cs (1.96 KB)
+|   |   +-- [FILE] Institusi.cs (1.15 KB)
+|   +-- [DIR] Auth
+|       |-- [DIR] Response
+|       |   |-- [FILE] PermissionResponse.cs (0.36 KB)
+|       |   |-- [FILE] MenuResponse.cs (0.23 KB)
+|       |   +-- [FILE] LoginResponse.cs (0.41 KB)
+|       |-- [DIR] Request
+|       |   |-- [FILE] PermissionRequest.cs (0.6 KB)
+|       |   +-- [FILE] LoginRequest.cs (0.56 KB)
+|       |-- [FILE] Menu.cs (0.4 KB)
+|       +-- [FILE] Aplikasi.cs (0.46 KB)
+|-- [FILE] astratech-apps-backend.sln (1.13 KB)
+|-- [FILE] astratech-apps-backend.csproj.user (0.39 KB)
+|-- [FILE] Program.cs (7.82 KB)
+|-- [FILE] Dockerfile (0.51 KB)
+|-- [FILE] .gitlab-ci.yml (2.57 KB)
+|-- [FILE] .gitignore (8.27 KB)
+|-- [FILE] astratech-apps-backend.csproj (1.5 KB)
++-- [FILE] appsettings.json (1.52 KB)

@@ -26,4 +26,13 @@
     </Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="DTOs\Absensi\Response\" />
+    <Folder Include="DTOs\Absensi\Request\" />
+    <Folder Include="DTOs\Akademik\Response\" />
+    <Folder Include="DTOs\Akademik\Request\" />
+    <Folder Include="DTOs\Mahasiswa\Response\" />
+    <Folder Include="DTOs\Mahasiswa\Request\" />
+  </ItemGroup>
+
 </Project>

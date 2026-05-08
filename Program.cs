@@ -91,12 +91,30 @@ namespace astratech_apps_backend
             builder.Services.AddAutoMapper(typeof(Program));
             builder.Services.AddHttpContextAccessor();
 
+            // ==================== EXISTING SERVICES ====================
             builder.Services.AddScoped<ILdapService, LdapService>();
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<IUserService, UserService>();
             builder.Services.AddScoped<IAuthorizationHandler, HasPermissionHandler>();
 
+            // ==================== EXISTING REPOSITORIES ====================
             builder.Services.AddScoped<IInstitusiRepository, InstitusiRepository>();
+
+            // ==================== NEW SIA REPOSITORIES ====================
+           
+            builder.Services.AddScoped<ILoginSIARepository, LoginSIARepository>();
+            builder.Services.AddScoped<IProfilMahasiswaRepository, ProfilMahasiswaRepository>();
+            builder.Services.AddScoped<IPerformaRepository, PerformaRepository>();
+            builder.Services.AddScoped<IKeuanganRepository, KeuanganRepository>();
+            builder.Services.AddScoped<IPengumumanRepository, PengumumanRepository>();
+            builder.Services.AddScoped<IRiwayatRepository, RiwayatRepository>();
+            builder.Services.AddScoped<IJadwalRepository, JadwalRepository>();
+            builder.Services.AddScoped<IKalenderAkademikRepository, KalenderAkademikRepository>();
+            builder.Services.AddScoped<IRencanaPerkuliahanSemesterRepository, RencanaPerkuliahanSemesterRepository>();
+            builder.Services.AddScoped<IImpRepository, ImpRepository>();
+            builder.Services.AddScoped<IJamPlusMinusRepository, JamPlusMinusRepository>();
+            builder.Services.AddScoped<IAuthOrangTuaService, AuthOrangTuaService>();
+            builder.Services.AddScoped<IOrangTuaService, OrangTuaService>();
 
             builder.Services.AddAuthorizationBuilder()
                 .AddPolicy("HasPermission", policy =>
