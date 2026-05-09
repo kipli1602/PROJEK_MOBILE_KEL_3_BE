@@ -1,6 +1,6 @@
-﻿namespace astratech_apps_backend.DTOs.Pengumuman.Response
+﻿namespace astratech_apps_backend.DTOs.Informasi.Response
 {
-    public record SetBacaPengumumanResponse
+    public record SetBacaInformasiResponse
     {
         public bool Success { get; init; }
         public string Message { get; init; } = string.Empty;

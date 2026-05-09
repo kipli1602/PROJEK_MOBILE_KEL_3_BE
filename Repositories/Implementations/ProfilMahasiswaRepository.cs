@@ -1,5 +1,5 @@
-﻿using astratech_apps_backend.DTOs.ProfilMahasiswa.Request;
-using astratech_apps_backend.DTOs.ProfilMahasiswa.Response;
+﻿using astratech_apps_backend.DTOs.ProfilMahasiswa;
+using astratech_apps_backend.DTOs.ProfilMahasiswa.Request;
 using astratech_apps_backend.Helpers;
 using astratech_apps_backend.Repositories.Interfaces;
 using Dapper;
@@ -13,38 +13,39 @@ namespace astratech_apps_backend.Repositories.Implementations
         private readonly string _conn = dbConfig.ConnectionStringSIA;
         private readonly ILogger<ProfilMahasiswaRepository> _logger = logger;
 
-        public async Task<ProfilMahasiswaResponse?> GetProfilMahasiswaAsync(ProfilMahasiswaRequest request)
+        public async Task<ProfilMahasiswa?> GetAsync(ProfilMahasiswaRequest dto, string username)
         {
             try
             {
                 await using var conn = new SqlConnection(_conn);
+
                 var result = await conn.QueryFirstOrDefaultAsync<dynamic>(
                     "sia_getProfilMahasiswa",
-                    new { Nim = request.Nim },  // Perhatikan: parameter SP pakai @Nim (huruf besar N)
+                    new { Nim = dto.Nim },
                     commandType: CommandType.StoredProcedure);
 
                 if (result == null) return null;
 
-                return new ProfilMahasiswaResponse
+                return new ProfilMahasiswa
                 {
                     Nim = result.mhs_id?.ToString() ?? "",
                     Nama = result.mhs_nama?.ToString() ?? "",
-                    TempatLahir = result.ttl?.ToString() ?? "",  // SP pakai alias 'ttl' (tempat + tgl lahir)
+                    TempatLahir = result.ttl?.ToString() ?? "",
                     TanggalLahir = result.mhs_tgl_lahir != null ? Convert.ToDateTime(result.mhs_tgl_lahir) : DateTime.MinValue,
-                    JenisKelamin = result.mhs_jenis_kelamin?.ToString() ?? "",  // nama kolom: mhs_jenis_kelamin
-                    Agama = result.dul_agama?.ToString() ?? "",  // nama kolom: dul_agama
-                    Alamat = result.dul_alamat?.ToString() ?? "",  // nama kolom: dul_alamat
-                    NoHp = result.dul_hp?.ToString() ?? "",  // nama kolom: dul_hp
-                    Email = result.dul_email?.ToString() ?? "",  // nama kolom: dul_email
-                    ProgramStudi = result.prodi?.ToString() ?? "",  // SP pakai alias 'prodi'
-                    DosenWali = result.mhs_dosen_akademik?.ToString() ?? "",  // nama kolom: mhs_dosen_akademik
-                    Status = result.mhs_status_kuliah?.ToString() ?? "",  // nama kolom: mhs_status_kuliah
+                    JenisKelamin = result.mhs_jenis_kelamin?.ToString() ?? "",
+                    Agama = result.dul_agama?.ToString() ?? "",
+                    Alamat = result.dul_alamat?.ToString() ?? "",
+                    NoHp = result.dul_hp?.ToString() ?? "",
+                    Email = result.dul_email?.ToString() ?? "",
+                    ProgramStudi = result.prodi?.ToString() ?? "",
+                    DosenWali = result.mhs_dosen_akademik?.ToString() ?? "",
+                    Status = result.mhs_status_kuliah?.ToString() ?? "",
                     KewargaNegaraan = result.dul_kewarganegaraan?.ToString() ?? ""
                 };
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Gagal get profil mahasiswa. NIM: {Nim}", request.Nim);
+                _logger.LogError(ex, "Gagal mendapatkan data profil mahasiswa. | [{Username}]", username);
                 return null;
             }
         }

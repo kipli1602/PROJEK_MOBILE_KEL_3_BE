@@ -1,10 +1,10 @@
-﻿using astratech_apps_backend.DTOs.ProfilMahasiswa.Request;
-using astratech_apps_backend.DTOs.ProfilMahasiswa.Response;
+﻿using astratech_apps_backend.DTOs.ProfilMahasiswa;
+using astratech_apps_backend.DTOs.ProfilMahasiswa.Request;
 
 namespace astratech_apps_backend.Repositories.Interfaces
 {
     public interface IProfilMahasiswaRepository
     {
-        Task<ProfilMahasiswaResponse?> GetProfilMahasiswaAsync(ProfilMahasiswaRequest request);
+        Task<ProfilMahasiswa?> GetAsync(ProfilMahasiswaRequest dto, string username);
     }
 }

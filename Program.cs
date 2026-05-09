@@ -106,7 +106,7 @@ namespace astratech_apps_backend
             builder.Services.AddScoped<IProfilMahasiswaRepository, ProfilMahasiswaRepository>();
             builder.Services.AddScoped<IPerformaRepository, PerformaRepository>();
             builder.Services.AddScoped<IKeuanganRepository, KeuanganRepository>();
-            builder.Services.AddScoped<IPengumumanRepository, PengumumanRepository>();
+            builder.Services.AddScoped<IInformasiRepository, InformasiRepository>();
             builder.Services.AddScoped<IRiwayatRepository, RiwayatRepository>();
             builder.Services.AddScoped<IJadwalRepository, JadwalRepository>();
             builder.Services.AddScoped<IKalenderAkademikRepository, KalenderAkademikRepository>();

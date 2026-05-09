@@ -1,8 +1,10 @@
-﻿namespace astratech_apps_backend.DTOs.Performa.Response
+﻿using astratech_apps_backend.DTOs.Performa;
+
+namespace astratech_apps_backend.DTOs.Performa.Response
 {
     public record PerformaJamPlusMinusResponse
     {
-        public string Semester { get; init; } = string.Empty;
-        public decimal JamMinus { get; init; }
+        public List<Performa> Data { get; init; } = [];
+        public int TotalData { get; init; } = 0;
     }
 }

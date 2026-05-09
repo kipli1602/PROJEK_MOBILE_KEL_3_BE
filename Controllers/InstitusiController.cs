@@ -22,6 +22,21 @@ namespace astratech_apps_backend.Controllers
         [HttpGet]
         [RequiresPermission("institusi.view")]
         public async Task<IActionResult> GetAll([FromQuery] GetAllInstitusiRequest dto)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
         {
             var username = GetCurrentUsername();
             if (string.IsNullOrEmpty(username)) return Unauthorized();

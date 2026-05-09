@@ -1,5 +1,5 @@
-﻿using astratech_apps_backend.DTOs.Performa.Request;
-using astratech_apps_backend.DTOs.Performa.Response;
+﻿using astratech_apps_backend.DTOs.Performa;
+using astratech_apps_backend.DTOs.Performa.Request;
 using astratech_apps_backend.Helpers;
 using astratech_apps_backend.Repositories.Interfaces;
 using Dapper;
@@ -13,117 +13,171 @@ namespace astratech_apps_backend.Repositories.Implementations
         private readonly string _conn = dbConfig.ConnectionStringSIA;
         private readonly ILogger<PerformaRepository> _logger = logger;
 
-        public async Task<List<PerformaIPResponse>?> GetPerformaIPAsync(PerformaIPRequest request)
+        public async Task<(IEnumerable<Performa>, int totalData)> GetIPAsync(PerformaIPRequest dto, string username)
         {
             try
             {
                 await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    IdMahasiswa = dto.Nim
+                };
+
                 var result = await conn.QueryAsync<dynamic>(
                     "sia_getDataPerformaIP",
-                    new { IdMahasiswa = request.Nim },
+                    parameters,
                     commandType: CommandType.StoredProcedure);
 
-                if (!result.Any()) return [];
+                var list = new List<Performa>();
+                int totalData = 0;
 
-                var responseList = new List<PerformaIPResponse>();
-                foreach (var row in result)
+                if (result.Any())
                 {
-                    string semesterStr = row.semester?.ToString() ?? "";
-                    int semesterNumber = semesterStr.StartsWith("Semester ") ?
-                        int.Parse(semesterStr.Replace("Semester ", "")) : 0;
+                    totalData = result.Count();
 
-                    responseList.Add(new PerformaIPResponse
+                    list = result.Select(row =>
                     {
-                        Semester = semesterNumber,
-                        Ipk = row.ipk != null ? Convert.ToDecimal(row.ipk) : 0,
-                        Ip = row.ip != null ? Convert.ToDecimal(row.ip) : 0
-                    });
+                        string semesterStr = row.semester?.ToString() ?? "";
+                        int semesterNumber = semesterStr.StartsWith("Semester ") ?
+                            int.Parse(semesterStr.Replace("Semester ", "")) : 0;
+
+                        return new Performa
+                        {
+                            Semester = semesterNumber.ToString(),
+                            Ipk = row.ipk != null ? Convert.ToDecimal(row.ipk) : null,
+                            Ip = row.ip != null ? Convert.ToDecimal(row.ip) : null
+                        };
+                    }).ToList();
                 }
-                return responseList;
+
+                return (list, totalData);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Gagal get performa IP. NIM: {Nim}", request.Nim);
-                return [];
+                _logger.LogError(ex, "Gagal mendapatkan data performa IP. | [{Username}]", username);
+                return ([], 0);
             }
         }
 
-        public async Task<List<PerformaKehadiranResponse>?> GetPerformaKehadiranAsync(PerformaKehadiranRequest request)
+        public async Task<(IEnumerable<Performa>, int totalData)> GetKehadiranAsync(PerformaKehadiranRequest dto, string username)
         {
             try
             {
                 await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    IdMahasiswa = dto.Nim
+                };
+
                 var result = await conn.QueryAsync<dynamic>(
                     "sia_getDataPerformaKehadiran",
-                    new { IdMahasiswa = request.Nim },
+                    parameters,
                     commandType: CommandType.StoredProcedure);
 
-                if (!result.Any()) return [];
+                var list = new List<Performa>();
+                int totalData = 0;
 
-                return result.Select(row => new PerformaKehadiranResponse
+                if (result.Any())
                 {
-                    Semester = row.semester?.ToString() ?? "",
-                    Persentase = row.persentase != null ? Convert.ToDecimal(row.persentase) : 0
-                }).ToList();
+                    totalData = result.Count();
+
+                    list = result.Select(row => new Performa
+                    {
+                        Semester = row.semester?.ToString() ?? "",
+                        PersentaseKehadiran = row.persentase != null ? Convert.ToDecimal(row.persentase) : null
+                    }).ToList();
+                }
+
+                return (list, totalData);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Gagal get performa kehadiran. NIM: {Nim}", request.Nim);
-                return [];
+                _logger.LogError(ex, "Gagal mendapatkan data performa kehadiran. | [{Username}]", username);
+                return ([], 0);
             }
         }
 
-        public async Task<List<PerformaJamPlusMinusResponse>?> GetPerformaJamPlusMinusAsync(PerformaJamPlusMinusRequest request)
+        public async Task<(IEnumerable<Performa>, int totalData)> GetJamPlusMinusAsync(PerformaJamPlusMinusRequest dto, string username)
         {
             try
             {
                 await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    MahasiswaId = dto.Nim
+                };
+
                 var result = await conn.QueryAsync<dynamic>(
                     "sia_getDataPerformaJamMinus",
-                    new { MahasiswaId = request.Nim },
+                    parameters,
                     commandType: CommandType.StoredProcedure);
 
-                if (!result.Any()) return [];
+                var list = new List<Performa>();
+                int totalData = 0;
 
-                return result.Select(row => new PerformaJamPlusMinusResponse
+                if (result.Any())
                 {
-                    Semester = row.semester?.ToString() ?? "",
-                    JamMinus = row.minus != null ? Convert.ToDecimal(row.minus) : 0
-                }).ToList();
+                    totalData = result.Count();
+
+                    list = result.Select(row => new Performa
+                    {
+                        Semester = row.semester?.ToString() ?? "",
+                        JamMinus = row.minus != null ? Convert.ToDecimal(row.minus) : null
+                    }).ToList();
+                }
+
+                return (list, totalData);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Gagal get performa jam plus minus. NIM: {Nim}", request.Nim);
-                return [];
+                _logger.LogError(ex, "Gagal mendapatkan data performa jam plus minus. | [{Username}]", username);
+                return ([], 0);
             }
         }
 
-        public async Task<List<PerformaPelanggaranResponse>?> GetPerformaPelanggaranAsync(PerformaPelanggaranRequest request)
+        public async Task<(IEnumerable<Performa>, int totalData)> GetPelanggaranAsync(PerformaPelanggaranRequest dto, string username)
         {
             try
             {
                 await using var conn = new SqlConnection(_conn);
+
+                var parameters = new
+                {
+                    MahasiswaId = dto.Nim
+                };
+
                 var result = await conn.QueryAsync<dynamic>(
                     "sia_getDataPerformaPelanggaran",
-                    new { MahasiswaId = request.Nim },  // Parameter SP: @MahasiswaId
+                    parameters,
                     commandType: CommandType.StoredProcedure);
 
-                if (!result.Any()) return [];
+                var list = new List<Performa>();
+                int totalData = 0;
 
-                return result.Select(row => new PerformaPelanggaranResponse
+                if (result.Any())
                 {
-                    Semester = row.semester?.ToString() ?? "",
-                    Total = row.total != null ? Convert.ToInt32(row.total) : 0,
-                    Teguran = row.teguran != null ? Convert.ToInt32(row.teguran) : 0,
-                    Sp1 = row.sp1 != null ? Convert.ToInt32(row.sp1) : 0,
-                    Sp2 = row.sp2 != null ? Convert.ToInt32(row.sp2) : 0,
-                    Sp3 = row.sp3 != null ? Convert.ToInt32(row.sp3) : 0
-                }).ToList();
+                    totalData = result.Count();
+
+                    list = result.Select(row => new Performa
+                    {
+                        Semester = row.semester?.ToString() ?? "",
+                        TotalPelanggaran = row.total != null ? Convert.ToInt32(row.total) : null,
+                        Teguran = row.teguran != null ? Convert.ToInt32(row.teguran) : null,
+                        Sp1 = row.sp1 != null ? Convert.ToInt32(row.sp1) : null,
+                        Sp2 = row.sp2 != null ? Convert.ToInt32(row.sp2) : null,
+                        Sp3 = row.sp3 != null ? Convert.ToInt32(row.sp3) : null
+                    }).ToList();
+                }
+
+                return (list, totalData);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Gagal get performa pelanggaran. NIM: {Nim}", request.Nim);
-                return [];
+                _logger.LogError(ex, "Gagal mendapatkan data performa pelanggaran. | [{Username}]", username);
+                return ([], 0);
             }
         }
     }
