@@ -1,5 +1,8 @@
 ﻿using astratech_apps_backend.DTOs.Imp.Request;
 using astratech_apps_backend.DTOs.Imp.Response;
+using astratech_apps_backend.DTOs.Informasi;
+using astratech_apps_backend.DTOs.Informasi.Request;
+using astratech_apps_backend.DTOs.Informasi.Response;
 using astratech_apps_backend.DTOs.Jadwal.Request;
 using astratech_apps_backend.DTOs.Jadwal.Response;
 using astratech_apps_backend.DTOs.JamPlusMinus.Request;
@@ -10,8 +13,6 @@ using astratech_apps_backend.DTOs.Keuangan.Request;
 using astratech_apps_backend.DTOs.Keuangan.Response;
 using astratech_apps_backend.DTOs.LoginSIA.Request;
 using astratech_apps_backend.DTOs.LoginSIA.Response;
-using astratech_apps_backend.DTOs.Pengumuman.Request;
-using astratech_apps_backend.DTOs.Pengumuman.Response;
 using astratech_apps_backend.DTOs.Performa;
 using astratech_apps_backend.DTOs.Performa.Request;
 using astratech_apps_backend.DTOs.Performa.Response;
@@ -40,7 +41,7 @@ namespace astratech_apps_backend.Controllers
         private readonly IProfilMahasiswaRepository _profilMahasiswaRepo;
         private readonly IPerformaRepository _performaRepo;
         private readonly IKeuanganRepository _keuanganRepo;
-        private readonly IInformasiRepository _pengumumanRepo;
+        private readonly IInformasiRepository _informasiRepo;
         private readonly IRiwayatRepository _riwayatRepo;
         private readonly IJadwalRepository _jadwalRepo;
         private readonly IKalenderAkademikRepository _kalenderAkademikRepo;
@@ -54,7 +55,7 @@ namespace astratech_apps_backend.Controllers
             IProfilMahasiswaRepository profilMahasiswaRepo,
             IPerformaRepository performaRepo,
             IKeuanganRepository keuanganRepo,
-            IInformasiRepository pengumumanRepo,
+            IInformasiRepository informasiRepo,
             IRiwayatRepository riwayatRepo,
             IJadwalRepository jadwalRepo,
             IKalenderAkademikRepository kalenderAkademikRepo,
@@ -67,7 +68,7 @@ namespace astratech_apps_backend.Controllers
             _profilMahasiswaRepo = profilMahasiswaRepo;
             _performaRepo = performaRepo;
             _keuanganRepo = keuanganRepo;
-            _pengumumanRepo = pengumumanRepo;
+            _informasiRepo = informasiRepo;
             _riwayatRepo = riwayatRepo;
             _jadwalRepo = jadwalRepo;
             _kalenderAkademikRepo = kalenderAkademikRepo;

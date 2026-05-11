@@ -4,7 +4,7 @@
         "windowsAuthentication": false,
         "anonymousAuthentication": true,
       "iisExpress": {
-        "applicationUrl": "http://192.168.1.4:5234",
+        "applicationUrl": "http://10.1.14.16:5234",
         "sslPort": 0
       }
     },
@@ -14,7 +14,7 @@
         "dotnetRunMessages": true,
         "launchBrowser": true,
         "launchUrl": "swagger",
-        "applicationUrl": "http://192.168.1.4:5234",
+        "applicationUrl": "http://10.1.14.16:5234",
         "environmentVariables": {
           "ASPNETCORE_ENVIRONMENT": "Development"
         }
